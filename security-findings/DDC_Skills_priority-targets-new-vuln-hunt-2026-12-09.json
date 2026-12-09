@@ -2,7 +2,7 @@
   "hunt": "priority-targets-new-high-impact-vuln-hunt-2026-12-09",
   "date": "2026-12-09",
   "bcId": "bc-8f5dd8d9-5184-58ad-8cda-10aa8ddcbe1a",
-  "commit": "pending",
+  "commit": "1490739",
   "run": "https://cursor.com/agents/bc-8f5dd8d9-5184-58ad-8cda-10aa8ddcbe1a",
   "repo": "jaycarter-cell/DDC_Skills_for_AI_Agents_in_Construction",
   "branch": "main",
@@ -32,7 +32,7 @@
       "function": "get_unit_cost / add_change_item / update_status",
       "lines": "107-110, 145-187, 210-214",
       "title": "Unknown work_item_code silently prices at $0; ungated update_status stamps APPROVED $0 CO for real additions",
-      "description": "get_unit_cost() returns (0, 'unit') when the CWICR index is missing or the code is absent—no error, no confidence flag. add_change_item() multiplies quantities by that $0 unit cost, so a large ADDITION (e.g. 500 units of structural steel described in free text) yields cost_impact=0 and total_impact=$0 after overhead/profit. update_status() accepts ChangeStatus.APPROVED from DRAFT with no review gate. Distinct from the already-reported DRAFT-inclusion-in-summary finding on the same skill: this forges an official APPROVED change order that authorizes scope at zero cost.",
+      "description": "get_unit_cost() returns (0, 'unit') when the CWICR index is missing or the code is absent\u2014no error, no confidence flag. add_change_item() multiplies quantities by that $0 unit cost, so a large ADDITION (e.g. 500 units of structural steel described in free text) yields cost_impact=0 and total_impact=$0 after overhead/profit. update_status() accepts ChangeStatus.APPROVED from DRAFT with no review gate. Distinct from the already-reported DRAFT-inclusion-in-summary finding on the same skill: this forges an official APPROVED change order that authorizes scope at zero cost.",
       "impact": "Colluding contractor/agent mints an APPROVED change order for high-value added work at $0 official cost impact. Owner/GC pays via separate channel or absorbs cost; live CO register and export show $0.",
       "attack_path": [
         "1. Operator deploys CWICRChangeOrder from this skill as the project change-order pricing system of record.",
@@ -47,16 +47,16 @@
       ],
       "remediation": "Raise on unknown work_item_code; refuse add_change_item unless unit_cost>0 or an explicit override role is recorded. Allow update_status(APPROVED) only from PENDING with dual control. Surface $0-priced lines as hard errors in exports.",
       "verified": true,
-      "poc": "FAKE-STEEL-GHOST ADDITION qty=500 → unit_cost=0 total_impact=0 status=approved"
+      "poc": "FAKE-STEEL-GHOST ADDITION qty=500 \u2192 unit_cost=0 total_impact=0 status=approved"
     },
     {
       "severity": "high",
       "location": "4_DDC_Curated/Financial-Management/budget-variance-analyzer/SKILL.md",
       "function": "use_contingency / generate_variance_report (via CostCode.budget)",
       "lines": "70-72, 221-230, 378-390",
-      "title": "use_contingency adds unbounded amount to revised_budget with no contingency pool, approval, or cap; flips CRITICAL→UNDER_BUDGET",
-      "description": "use_contingency(amount, target_code) increments contingency_used and revised_budget by any float with no check against an allocated contingency budget, no approver, and no upper bound. CostCode.budget prefers revised_budget, so generate_variance_report / CPI / VAC treat the forged budget as the official baseline. PoC: $500k steel with $900k actual (CRITICAL −80%) → use_contingency(5_000_000) → UNDER_BUDGET +83%.",
-      "impact": "Project cost-control register and owner variance reports show UNDER_BUDGET / healthy CPI while true overruns are hidden behind phantom contingency draws—cash/governance fraud on the live EAC dashboard.",
+      "title": "use_contingency adds unbounded amount to revised_budget with no contingency pool, approval, or cap; flips CRITICAL\u2192UNDER_BUDGET",
+      "description": "use_contingency(amount, target_code) increments contingency_used and revised_budget by any float with no check against an allocated contingency budget, no approver, and no upper bound. CostCode.budget prefers revised_budget, so generate_variance_report / CPI / VAC treat the forged budget as the official baseline. PoC: $500k steel with $900k actual (CRITICAL \u221280%) \u2192 use_contingency(5_000_000) \u2192 UNDER_BUDGET +83%.",
+      "impact": "Project cost-control register and owner variance reports show UNDER_BUDGET / healthy CPI while true overruns are hidden behind phantom contingency draws\u2014cash/governance fraud on the live EAC dashboard.",
       "attack_path": [
         "1. Operator deploys BudgetVarianceAnalyzer as the project cost-control / variance reporting tool.",
         "2. Real overruns exist (update_actual pushes a code deep into CRITICAL).",
@@ -70,7 +70,7 @@
       ],
       "remediation": "Track contingency_budget; refuse draws exceeding remaining pool. Require dual-control approval and reason codes. Cap single draw; keep original_budget immutable in reports.",
       "verified": true,
-      "poc": "CRITICAL −80% → use_contingency(5M) → UNDER_BUDGET +83.6%"
+      "poc": "CRITICAL \u221280% \u2192 use_contingency(5M) \u2192 UNDER_BUDGET +83.6%"
     },
     {
       "severity": "high",
@@ -78,11 +78,11 @@
       "function": "adjust_budget / calculate_summary",
       "lines": "201-207, 245-287",
       "title": "adjust_budget docstring claims 'approved change' but applies unbounded current_budget delta with no approval gate",
-      "description": "adjust_budget(item_code, amount, reason) mutates current_budget by any signed amount and appends a note. calculate_summary() uses current_budget for variance/status ('ON_TRACK' if variance≥0). No ChangeOrder link, approver identity, or ceiling. Sibling of curated use_contingency but different API on the Toolkit priority target.",
+      "description": "adjust_budget(item_code, amount, reason) mutates current_budget by any signed amount and appends a note. calculate_summary() uses current_budget for variance/status ('ON_TRACK' if variance\u22650). No ChangeOrder link, approver identity, or ceiling. Sibling of curated use_contingency but different API on the Toolkit priority target.",
       "impact": "Official Toolkit budget summary exports ON_TRACK after forged 'approved' adjustments hide forecast overruns used for funding/owner reporting.",
       "attack_path": [
         "1. Operator deploys Toolkit BudgetVarianceAnalyzer (priority Cost-Management skill).",
-        "2. Item forecast exceeds current_budget → OVER_BUDGET / CRITICAL.",
+        "2. Item forecast exceeds current_budget \u2192 OVER_BUDGET / CRITICAL.",
         "3. Attacker adjust_budget(code, +500000, 'approved change') with no CO/approval record.",
         "4. calculate_summary().status becomes ON_TRACK; Excel export publishes the forged baseline."
       ],
@@ -92,7 +92,7 @@
       ],
       "remediation": "Require linked approved change-order ID and approver before adjusting current_budget. Reject amounts that exceed remaining contingency. Log immutable audit entries.",
       "verified": true,
-      "poc": "forecast 900k on 500k budget → adjust_budget(+500k) → ON_TRACK"
+      "poc": "forecast 900k on 500k budget \u2192 adjust_budget(+500k) \u2192 ON_TRACK"
     },
     {
       "severity": "high",
@@ -101,7 +101,7 @@
       "lines": "90-93, 104-153",
       "title": "_get_item_cost returns $0 for unknown codes; assemblies silently omit ghost component cost from bid templates",
       "description": "Same fail-open as CO pricing: missing work_item_code yields (0, 0, 'unit'). create_assembly() multiplies qty_per_unit by that unit cost and sums into total_cost_per_unit. An assembly mixing one real CWICR item with high-qty ghost codes (rebar, steel, equipment) underprices the reusable template used for estimates and takeoffs.",
-      "impact": "Underpriced assembly templates flow into live estimates/bids—systematic bid understatement and change-order exposure after award.",
+      "impact": "Underpriced assembly templates flow into live estimates/bids\u2014systematic bid understatement and change-order exposure after award.",
       "attack_path": [
         "1. Operator deploys CWICRAssemblyBuilder for reusable cost assemblies.",
         "2. Attacker create_assembly with items including code='REBAR-GHOST-999' qty_per_unit=50 plus one real code.",
@@ -114,7 +114,7 @@
       ],
       "remediation": "Fail create_assembly if any component code is missing or unit_cost==0. Require explicit zero-cost waiver. Validate assemblies against CWICR before export.",
       "verified": true,
-      "poc": "CONC-100@$170 + REBAR-GHOST×50@$0 → assembly_total=170"
+      "poc": "CONC-100@$170 + REBAR-GHOST\u00d750@$0 \u2192 assembly_total=170"
     },
     {
       "severity": "high",
@@ -122,13 +122,13 @@
       "function": "record_actual_cost / suggest_adjustment_factors",
       "lines": "124-170, 236-254",
       "title": "Ungated record_actual_cost accepts arbitrary actual_cost; suggest_adjustment_factors emits poisoned category multipliers for live calibrations",
-      "description": "record_actual_cost writes attacker-chosen actual_cost into the historical database with no project-completion gate, invoice tie, or outlier rejection. After ≥3 poisoned samples per category prefix, suggest_adjustment_factors() returns mean(actual/estimated)—e.g. three $100-on-$1000 records → CONC factor 0.1. The skill presents these factors for estimating calibration; applying them underprices future bids by 10×.",
-      "impact": "Poisoned historical calibration drives systematically underpriced bids/estimates when operators follow the skill's adjustment workflow—cash loss at award.",
+      "description": "record_actual_cost writes attacker-chosen actual_cost into the historical database with no project-completion gate, invoice tie, or outlier rejection. After \u22653 poisoned samples per category prefix, suggest_adjustment_factors() returns mean(actual/estimated)\u2014e.g. three $100-on-$1000 records \u2192 CONC factor 0.1. The skill presents these factors for estimating calibration; applying them underprices future bids by 10\u00d7.",
+      "impact": "Poisoned historical calibration drives systematically underpriced bids/estimates when operators follow the skill's adjustment workflow\u2014cash loss at award.",
       "attack_path": [
         "1. Operator deploys CWICRHistoricalCost as the shared historical cost / calibration store.",
-        "2. Attacker record_actual_cost repeatedly with actual_cost ≈ 10% of estimated (or fabricated low actuals) for category CONC (≥3 samples).",
+        "2. Attacker record_actual_cost repeatedly with actual_cost \u2248 10% of estimated (or fabricated low actuals) for category CONC (\u22653 samples).",
         "3. suggest_adjustment_factors() returns {'CONC': 0.1}.",
-        "4. Estimator applies factors to a $1M CONC package → $100k calibrated estimate used in tender."
+        "4. Estimator applies factors to a $1M CONC package \u2192 $100k calibrated estimate used in tender."
       ],
       "evidence": [
         "1_DDC_Toolkit/CWICR-Database/cwicr-historical-cost/SKILL.md:124-170",
@@ -136,16 +136,16 @@
       ],
       "remediation": "Require authenticated source documents / pay-app links for actuals. Outlier rejection (IQR/z-score) before factors. Separate draft vs published factor sets with dual control.",
       "verified": true,
-      "poc": "3× actual/est=0.1 → suggest_adjustment_factors CONC=0.1 → $1M→$100k"
+      "poc": "3\u00d7 actual/est=0.1 \u2192 suggest_adjustment_factors CONC=0.1 \u2192 $1M\u2192$100k"
     }
   ],
   "triage_failures_why_not_top5": [
     {
-      "item": "warranty-tracker update_claim_status DRAFT→APPROVED/RESOLVED cost forge",
+      "item": "warranty-tracker update_claim_status DRAFT\u2192APPROVED/RESOLVED cost forge",
       "reason": "Already reported (PR2/PR6/PR11; discarded again in Nov-13 and Dec-09 payment hunts)."
     },
     {
-      "item": "permit-tracking-automation update_status DRAFT→ISSUED / is_valid",
+      "item": "permit-tracking-automation update_status DRAFT\u2192ISSUED / is_valid",
       "reason": "Already reported across PR4/PR7/PR11/PR14."
     },
     {
@@ -162,11 +162,11 @@
     },
     {
       "item": "email-construction Subject CRLF + attachment open()",
-      "reason": "Already filed HIGH in injection re-hunt 2026-12-09; also triage skip if only trusted templates—RFI Excel subject is lower-priv but already reported."
+      "reason": "Already filed HIGH in injection re-hunt 2026-12-09; also triage skip if only trusted templates\u2014RFI Excel subject is lower-priv but already reported."
     },
     {
       "item": "sql-query-builder string-concat SQL",
-      "reason": "No execute/cursor/read_sql in skill—generates SQL strings only. Per prompt: skip. Prior second-order filing not re-opened."
+      "reason": "No execute/cursor/read_sql in skill\u2014generates SQL strings only. Per prompt: skip. Prior second-order filing not re-opened."
     },
     {
       "item": "risk-assessment-ml joblib.load / defect-detection-ai torch.load",
@@ -182,7 +182,7 @@
     },
     {
       "item": "OCE tendering/field-ops/validation/property-dev/estimate-boq/etc.",
-      "reason": "Documentation / HTTP pattern guides only—no executable authorizing gates in SKILL.md Python."
+      "reason": "Documentation / HTTP pattern guides only\u2014no executable authorizing gates in SKILL.md Python."
     },
     {
       "item": "estimate-builder / labor-rate / historical-cost-analyzer (Book 3.1)",
@@ -193,7 +193,7 @@
       "reason": "Forecast-only PaymentSchedule; no live AP/payment authorization boolean."
     },
     {
-      "item": "change-order-analysis approve DRAFT→APPROVED",
+      "item": "change-order-analysis approve DRAFT\u2192APPROVED",
       "reason": "Same class as already-reported change-order-processor/manager approve forges; uniqueness bar."
     },
     {
@@ -202,7 +202,7 @@
     },
     {
       "item": "cwicr-location-factor unknown location fail-open / add_location custom factors",
-      "reason": "Soft misprice or privileged intentional custom factor API—below HIGH authorizing bar."
+      "reason": "Soft misprice or privileged intentional custom factor API\u2014below HIGH authorizing bar."
     }
   ],
   "slack": "SendSlackMessage tool unavailable in this run",
