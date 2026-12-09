@@ -1,0 +1,341 @@
+{
+  "hunt": "payment-cwicr-resource-business-logic-authz-2026-12-09",
+  "date": "2026-12-09",
+  "bcId": "bc-530be7ba-cda7-5767-8560-a078ada8ae06",
+  "commit": "bb49b52586ccce94b4cdafaafb1ea27986c507bf",
+  "repo": "jaycarter-cell/DDC_Skills_for_AI_Agents_in_Construction",
+  "branch": "main",
+  "run": "https://cursor.com/agents/bc-530be7ba-cda7-5767-8560-a078ada8ae06",
+  "scope": [
+    "1_DDC_Toolkit/Cost-Management/payment-application-generator",
+    "1_DDC_Toolkit/Cost-Management/bim-cost-estimation-cwicr",
+    "1_DDC_Toolkit/Cost-Management/cash-flow-forecaster",
+    "1_DDC_Toolkit/Cost-Management/budget-variance-analyzer",
+    "1_DDC_Toolkit/Closeout/warranty-tracker",
+    "1_DDC_Toolkit/Field-Operations",
+    "1_DDC_Toolkit/Procurement/material-tracker",
+    "1_DDC_Toolkit/Procurement/subcontractor-prequalification",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-risk-calculator",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-value-engineering",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-rate-updater",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-overhead-markup",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-waste-calculator",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-change-order",
+    "1_DDC_Toolkit/Resource-Management",
+    "4_DDC_Curated/Financial-Management",
+    "5_DDC_Innovative (risk/defect/digital-twin/ai-act/circular/prefab/permit)",
+    "6_OpenConstructionERP (non path-injection)",
+    "3_DDC_Insights AI-Agents and remaining n8n"
+  ],
+  "skipped_already_reported": [
+    "claims-documentation",
+    "as-built-tracker",
+    "n8n-daily-report/photo-report webhooks",
+    "retention-tracker",
+    "weather-impact-scheduler",
+    "clash-detection",
+    "cwicr-bid-analyzer/subcontractor unknown codes",
+    "bid-analysis-comparator",
+    "schedule-delay-analyzer / delay-analysis",
+    "resource-allocation-optimizer",
+    "oce-mcp-integration path injection",
+    "change-order-processor/manager",
+    "lien-waiver-tracker",
+    "subcontractor-payment-tracker",
+    "site-logistics crane capacity",
+    "cwicr-material-substitution",
+    "safety-inspection get_statistics",
+    "environmental-monitoring",
+    "material-delivery/procurement DELIVERED",
+    "material-tracking-iot",
+    "compliance-tracker",
+    "resource-pool-optimizer",
+    "schedule-cost-link",
+    "contractor-matching-ai",
+    "safety-compliance-checker",
+    "unit-price-database-manager",
+    "critical-path-analyzer",
+    "auto-estimate-generator",
+    "permit-tracking DRAFT→ISSUED",
+    "warranty update_claim_status",
+    "prequal EMR (prior near-miss/already-reported)",
+    "material-tracker DELIVERED sibling",
+    "punch-list prior near-miss"
+  ],
+  "result": "2 CRITICAL + 6 HIGH",
+  "poc": "security-findings/poc_payment_cwicr_authz_hunt_2026-12-09.py",
+  "poc_result": "ALL_POCS_PASSED",
+  "findings": [
+    {
+      "rank": 1,
+      "severity": "critical",
+      "location": "1_DDC_Toolkit/Cost-Management/payment-application-generator/SKILL.md",
+      "title": "create_application wipes materials_stored_previous via materials_stored_current=0, enabling stored-materials rebill each period; progress uncapped vs SOV",
+      "functions": [
+        "PaymentApplicationGenerator.create_application",
+        "PaymentApplicationGenerator.calculate_payment_due",
+        "PaymentApplicationGenerator.generate_g702"
+      ],
+      "attacker": "Colluding contractor / pay-app agent controlling progress dict",
+      "controls": "progress[item]['materials'] and progress[item]['work'] amounts",
+      "fail_open": "create_application carries materials_stored_previous from master.materials_stored_current (always 0 after prior flush) while folding prior materials into work_completed_previous; no cap of work/materials against scheduled_value",
+      "impact": "Official AIA G702/G703 current_payment_due double-bills stored materials ($200k materials → $180k net twice = $360k vs $180k honest) and accepts 1000% SOV overbill ($4.5M due on $500k line).",
+      "attack_path": [
+        "1. Operator deploys PaymentApplicationGenerator as the live G702/G703 pay-app engine.",
+        "2. Attacker create_application period 1 with progress materials=200000 on steel SOV.",
+        "3. Master SOV stores materials in materials_stored_previous and zeros materials_stored_current; next create_application sets materials_stored_previous from materials_stored_current (=0) and folds prior materials into work.",
+        "4. Attacker bills materials=200000 again; calculate_payment_due/generate_g702 publish a second $180k certificate — or bill work=5000000 for unbounded overpayment."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/Cost-Management/payment-application-generator/SKILL.md:187-218",
+        "1_DDC_Toolkit/Cost-Management/payment-application-generator/SKILL.md:198-204",
+        "1_DDC_Toolkit/Cost-Management/payment-application-generator/SKILL.md:236-258",
+        "1_DDC_Toolkit/Cost-Management/payment-application-generator/SKILL.md:260-283"
+      ],
+      "remediation": "Carry materials_stored_previous from master.materials_stored_previous (not current). Cap work+materials cumulative ≤ scheduled_value. Require certified quantities before generate_g702.",
+      "verified": true,
+      "poc": "App1+App2 materials $180k+$180k; overbill due=$4,500,000"
+    },
+    {
+      "rank": 2,
+      "severity": "critical",
+      "location": "4_DDC_Curated/Financial-Management/payment-application-processor/SKILL.md",
+      "title": "approve_pay_app stamps APPROVED from DRAFT with attacker-chosen approved_amount; update_by_percentage uncapped; materials rebill via previous_completed roll-up; record_payment skips APPROVED",
+      "functions": [
+        "PaymentApplicationProcessor.update_by_percentage",
+        "PaymentApplicationProcessor.update_line_item",
+        "PaymentApplicationProcessor.approve_pay_app",
+        "PaymentApplicationProcessor.record_payment",
+        "PaymentApplicationProcessor.generate_g702"
+      ],
+      "attacker": "Colluding PM/contractor with processor API access",
+      "controls": "percent_complete, current_completed, materials_stored, approved_amount, paid_amount",
+      "fail_open": "approve_pay_app never requires SUBMITTED/UNDER_REVIEW; update_by_percentage accepts 500%+; create_pay_app folds materials into previous_completed so re-storing materials double-counts; record_payment does not require APPROVED",
+      "impact": "DRAFT pay app approved and paid at $2.5M without submission/review; 500% complete yields $4.5M net_amount_due on a $1M line; materials stored twice inflate G702.",
+      "attack_path": [
+        "1. Operator deploys PaymentApplicationProcessor as the curated pay-app / G702 register.",
+        "2. Attacker create_pay_app then update_by_percentage(..., 500) or update_line_item with huge current_completed.",
+        "3. Attacker approve_pay_app(app, approved_amount=2500000) while status is still DRAFT (submitted_date=None).",
+        "4. Attacker record_payment → PAID; generate_g702 / get_billing_summary treat the forged certificate as owner-payable."
+      ],
+      "evidence": [
+        "4_DDC_Curated/Financial-Management/payment-application-processor/SKILL.md:238-285",
+        "4_DDC_Curated/Financial-Management/payment-application-processor/SKILL.md:263-285",
+        "4_DDC_Curated/Financial-Management/payment-application-processor/SKILL.md:335-346",
+        "4_DDC_Curated/Financial-Management/payment-application-processor/SKILL.md:348-363",
+        "4_DDC_Curated/Financial-Management/payment-application-processor/SKILL.md:196-210"
+      ],
+      "remediation": "Allow approve only from UNDER_REVIEW; cap percent_complete ≤ 100 and cumulative ≤ scheduled_value; keep materials_stored distinct across apps; require APPROVED before record_payment.",
+      "verified": true,
+      "poc": "500%→$4.5M net; DRAFT→APPROVED $2.5M→PAID; materials total 600k after rebill"
+    },
+    {
+      "rank": 3,
+      "severity": "critical",
+      "location": "1_DDC_Toolkit/CWICR-Database/cwicr-value-engineering/SKILL.md",
+      "title": "find_alternatives category[:4] substring match swaps structural steel for decorative trim/concrete; create_proposal treats unknown proposed codes as $0 cost; update_status jumps PROPOSED→IMPLEMENTED",
+      "functions": [
+        "CWICRValueEngineering.get_item_cost",
+        "CWICRValueEngineering.find_alternatives",
+        "CWICRValueEngineering.create_proposal",
+        "CWICRValueEngineering.update_status",
+        "CWICRValueEngineering.generate_ve_analysis"
+      ],
+      "attacker": "Colluding estimator / VE agent selecting alternatives or proposed_item codes",
+      "controls": "work_item_code catalog categories; proposed_item string; VEStatus",
+      "fail_open": "category[:4] in item_category matches 'stru' inside both 'structural trim' and 'concrete structural'; unknown proposed_item → get_item_cost returns (0,{}); update_status has no review gate; generate_ve_analysis counts ACCEPTED/IMPLEMENTED savings",
+      "impact": "Official VE report recommends replacing S355 beams with decorative trim or concrete ($159k 'savings' on 50t) or deletes scope via ghost code ($165k IMPLEMENTED savings) — GMP/spec downgrade and false accepted_savings.",
+      "attack_path": [
+        "1. Operator deploys CWICRValueEngineering as the live VE / savings register (generate_ve_analysis / export_ve_report).",
+        "2. Attacker find_alternatives('S355') — category[:4]='stru' matches decorative trim and concrete structural.",
+        "3. Attacker create_proposal(..., proposed_item='GHOST') → proposed_cost=0, savings=full original; or pick DECO/C40 from alternatives.",
+        "4. Attacker update_status(..., IMPLEMENTED); analysis.accepted_savings publishes the forged award."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/CWICR-Database/cwicr-value-engineering/SKILL.md:104-108",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-value-engineering/SKILL.md:144-163",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-value-engineering/SKILL.md:179-210",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-value-engineering/SKILL.md:292-295"
+      ],
+      "remediation": "Match on full classification codes/grades, not 4-char substrings. Fail closed on unknown proposed codes. Require UNDER_REVIEW→ACCEPTED with engineer dual-control before IMPLEMENTED savings.",
+      "verified": true,
+      "poc": "S355→DECO/C40 alts; GHOST proposed_cost=0 savings=$165k IMPLEMENTED"
+    },
+    {
+      "rank": 4,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/Cost-Management/bim-cost-estimation-cwicr/SKILL.md",
+      "title": "_convert_units defaults factor=1.0 on unit mismatch; estimate_element takes top vector hit with no confidence floor; estimate_from_qto hardcodes m³",
+      "functions": [
+        "BIMCostEstimator.estimate_element",
+        "BIMCostEstimator.estimate_from_qto",
+        "BIMCostEstimator._convert_units",
+        "BIMCostEstimator.generate_estimate_report"
+      ],
+      "attacker": "Colluding estimator / poisoned QTO or mismatched CWICR hit",
+      "controls": "BIM quantity_unit vs matched rate unit; vector search score",
+      "fail_open": "conversions.get(key, 1.0) silently applies m³ quantities to m²/m rates; search_cwicr(limit=1) ignores confidence; estimate_from_qto forces quantity_unit='m³'",
+      "impact": "Official BIM estimate Excel under/overstates packages by orders of magnitude (500 m³ concrete priced as 500 m² plaster) while still writing Total/Confidence into the award document.",
+      "attack_path": [
+        "1. Operator deploys BIMCostEstimator as the live BIM→CWICR estimate pipeline.",
+        "2. QTO/element quantities are volumes (or estimate_from_qto hardcodes m³) while vector search returns an m² finish rate.",
+        "3. _convert_units('m³','m²') returns qty*1.0; line total = qty × wrong unit_price.",
+        "4. generate_estimate_report exports that Total into owner/GMP packages."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/Cost-Management/bim-cost-estimation-cwicr/SKILL.md:266-297",
+        "1_DDC_Toolkit/Cost-Management/bim-cost-estimation-cwicr/SKILL.md:317-323",
+        "1_DDC_Toolkit/Cost-Management/bim-cost-estimation-cwicr/SKILL.md:328-349"
+      ],
+      "remediation": "Fail closed when from/to units are missing from the conversion table. Require minimum confidence before accepting a match. Infer quantity_unit from BIM category, do not hardcode m³.",
+      "verified": true,
+      "poc": "convert(500,'m³','m²')==500; priced as 500×$/m²"
+    },
+    {
+      "rank": 5,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/CWICR-Database/cwicr-change-order/SKILL.md",
+      "title": "get_project_changes_summary adds net_cost_impact for ALL statuses including DRAFT; update_status jumps DRAFT→APPROVED with no review",
+      "functions": [
+        "CWICRChangeOrder.create_change_order",
+        "CWICRChangeOrder.add_change_item",
+        "CWICRChangeOrder.update_status",
+        "CWICRChangeOrder.get_project_changes_summary",
+        "CWICRChangeOrder.compare_to_budget"
+      ],
+      "attacker": "Colluding PM/contractor maintaining the CWICR CO register",
+      "controls": "change quantities/codes; ChangeStatus",
+      "fail_open": "summary loops every project CO and total_impact += co.total_impact without filtering APPROVED; update_status assigns any status",
+      "impact": "Official project change summary net_cost_impact includes unapproved DRAFT COs ($750k draft + $50k approved = $800k), and DRAFT can be stamped APPROVED without PENDING gates — budget/EAC inflation distinct from toolkit/curated CO processors.",
+      "attack_path": [
+        "1. Operator deploys CWICRChangeOrder as the CWICR-priced CO register (get_project_changes_summary / export).",
+        "2. Attacker create_change_order + add_change_item large addition (stays DRAFT).",
+        "3. get_project_changes_summary already includes the DRAFT in net_cost_impact and schedule days.",
+        "4. Optionally update_status(..., APPROVED) with no review; approved count and exports treat it as owner-approved."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/CWICR-Database/cwicr-change-order/SKILL.md:120-143",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-change-order/SKILL.md:210-214",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-change-order/SKILL.md:280-313"
+      ],
+      "remediation": "Sum net_cost_impact only for APPROVED (or separately expose draft_exposure). Gate update_status transitions DRAFT→PENDING→APPROVED.",
+      "verified": true,
+      "poc": "DRAFT $750k + APPROVED $50k → net_cost_impact=$800k"
+    },
+    {
+      "rank": 6,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/CWICR-Database/cwicr-rate-updater/SKILL.md",
+      "title": "update_rate / import_external_rates write $0 or negative rates into the live CWICR cost base with no floor",
+      "functions": [
+        "CWICRRateUpdater.update_rate",
+        "CWICRRateUpdater.import_external_rates",
+        "CWICRRateUpdater.export_updated_data"
+      ],
+      "attacker": "Colluding estimator or poisoned external rate CSV/import",
+      "controls": "new_rate float; external_data rate_column values",
+      "fail_open": "update_rate assigns new_rate with no >0 check; import_external_rates loops rows into update_rate; export_updated_data publishes the poisoned base",
+      "impact": "Live cost base used by estimates/bids/VE returns $0 or credit prices for structural items — underbid award or false credit on owner packages.",
+      "attack_path": [
+        "1. Operator deploys CWICRRateUpdater against the production CWICR dataframe.",
+        "2. Attacker update_rate(steel_code, MATERIAL, 0) or import_external_rates with negative prices.",
+        "3. export_updated_data / downstream estimators read the poisoned rates.",
+        "4. Bid/estimate packages price steel at $0."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/CWICR-Database/cwicr-rate-updater/SKILL.md:111-144",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-rate-updater/SKILL.md:253-292",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-rate-updater/SKILL.md:386"
+      ],
+      "remediation": "Reject new_rate ≤ 0. Cap change_percent. Require dual-control review before export_updated_data. Quarantine external imports that fail band checks vs prior rates.",
+      "verified": true,
+      "poc": "3500→0 and →-10 accepted"
+    },
+    {
+      "rank": 7,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/Resource-Management/labor-allocation/SKILL.md",
+      "title": "assign_worker only prints a warning on schedule conflicts and never checks certifications — dual-books crane/electrical crews",
+      "functions": [
+        "LaborAllocator.assign_worker",
+        "LaborAllocator.check_conflicts",
+        "LaborAllocator.get_daily_roster / calculate_labor_cost"
+      ],
+      "attacker": "Colluding superintendent / resource agent",
+      "controls": "worker_id, activity dates; Worker.certifications list",
+      "fail_open": "conflicts trigger print Warning then still append Assignment; certifications stored on Worker but unused by assign_worker",
+      "impact": "Official roster assigns the same crane operator to overlapping lifts and can place uncertified workers on high-risk activities — unsafe concurrent assignment used as the labor SoR.",
+      "attack_path": [
+        "1. Operator deploys LaborAllocator as the live crew roster.",
+        "2. Attacker add_worker with certifications=[] for a crane operator.",
+        "3. assign_worker to CRANE-LIFT-A Mar 1–10; assign_worker again to CRANE-LIFT-B Mar 5–15 (warning only).",
+        "4. get_daily_roster / export shows both assignments as authorized."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/Resource-Management/labor-allocation/SKILL.md:103-124",
+        "1_DDC_Toolkit/Resource-Management/labor-allocation/SKILL.md:126-160",
+        "1_DDC_Toolkit/Resource-Management/labor-allocation/SKILL.md:162-178"
+      ],
+      "remediation": "Fail closed on conflicts. Require activity-required certs ⊆ worker.certifications before Assignment. Do not mutate status on refused assigns.",
+      "verified": true,
+      "poc": "two overlapping crane assignments kept; certs=[]"
+    },
+    {
+      "rank": 8,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/Resource-Management/equipment-fleet-manager/SKILL.md",
+      "title": "assign_equipment never checks AVAILABLE — dispatches MAINTENANCE/REPAIR/IN_USE cranes; schedule_maintenance does not set MAINTENANCE status",
+      "functions": [
+        "EquipmentFleetManager.assign_equipment",
+        "EquipmentFleetManager.schedule_maintenance",
+        "EquipmentFleetManager.get_available_equipment"
+      ],
+      "attacker": "Colluding logistics / fleet agent",
+      "controls": "equip_id regardless of EquipmentStatus",
+      "fail_open": "assign_equipment only checks key existence then stamps IN_USE; schedule_maintenance writes a record but does not set status=MAINTENANCE, so get_available_equipment can still return the unit until somehow marked",
+      "impact": "Official fleet assignment puts a crane under maintenance onto a structural lift — tip-over/failure path on the live assignment register.",
+      "attack_path": [
+        "1. Operator deploys EquipmentFleetManager as the fleet assignment SoR.",
+        "2. Equipment is marked MAINTENANCE (or only has a maintenance record while still AVAILABLE).",
+        "3. Attacker assign_equipment(crane_id, project='Tower-Steel-Lift', ...).",
+        "4. Status becomes IN_USE; export_fleet / assignments authorize the unsafe lift."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/Resource-Management/equipment-fleet-manager/SKILL.md:105-125",
+        "1_DDC_Toolkit/Resource-Management/equipment-fleet-manager/SKILL.md:135-142",
+        "1_DDC_Toolkit/Resource-Management/equipment-fleet-manager/SKILL.md:144-149"
+      ],
+      "remediation": "Allow assign only when status==AVAILABLE. schedule_maintenance must set MAINTENANCE and block assign until completed. Refuse double-assign while IN_USE.",
+      "verified": true,
+      "poc": "MAINTENANCE crane assigned → IN_USE"
+    }
+  ],
+  "near_misses_discarded": [
+    {
+      "item": "subcontractor-prequalification EMR unused / unbounded scores",
+      "reason": "Prior hunts marked prequal EMR as already-reported / near-miss; not re-filed."
+    },
+    {
+      "item": "warranty update_claim_status / material-tracker DELIVERED / permit DRAFT→ISSUED / punch-list verify",
+      "reason": "Already reported or discarded as siblings in flagged hunts."
+    },
+    {
+      "item": "budget-variance use_contingency / adjust_budget unbounded",
+      "reason": "Strong money forge but weaker authorizing chain than pay-app G702 (forecast register). Held below top-8 cut."
+    },
+    {
+      "item": "cwicr-waste custom_factors / overhead negative rates / risk min_factor attacker",
+      "reason": "Pricing quality / soft fail-open; no payment or safety gate as strong as top 8."
+    },
+    {
+      "item": "OCE estimate/tendering/validation; ai-act; material-passports; most Innovative risk/defect/digital-twin",
+      "reason": "Docs-only or no new complete money/safety authorizing chain beyond already-reported classes."
+    },
+    {
+      "item": "n8n-project-management Telegram webhook",
+      "reason": "Same class as already-reported n8n/telegram allowlist gaps."
+    }
+  ],
+  "slack": "SendSlackMessage tool unavailable in this run",
+  "open_git_pr": "OpenGitPr tool unavailable; findings committed on main per cloud branch instructions"
+}
