@@ -2,7 +2,7 @@
   "hunt": "injection-ssrf-rce-path-deser-webhook-secrets-rehunt",
   "date": "2026-12-09",
   "bcId": "bc-b96573e2-bf48-512b-bc56-085717348a01",
-  "commit": "02970d11e76e09634f3cd4af1b73cbf8d6b1db24",
+  "commit": "91e0574d48cf9c9af3f9276d41c93ac713ca1989",
   "branch": "main",
   "run": "https://cursor.com/agents/bc-b96573e2-bf48-512b-bc56-085717348a01",
   "result": "1 CRITICAL + 7 HIGH (+2 MEDIUM noted)",
@@ -17,12 +17,12 @@
       "input_controlled": "$json.model_path (POST body)",
       "sink": "n8n Execute Command shell interpolation",
       "impact": "Remote code execution on the n8n host; CAD converter privileges; possible lateral movement to project files",
-      "executable": "Template — becomes live when operator imports the n8n workflow",
+      "executable": "Template \u2014 becomes live when operator imports the n8n workflow",
       "evidence": [
         "1_DDC_Toolkit/BIM-Analysis/ifc-qto-extraction/SKILL.md:521-531"
       ],
       "attack_path": "1. Operator deploys BIM QTO Extraction n8n workflow.\n2. Attacker POSTs to /webhook/qto-extract with model_path containing shell metacharacters.\n3. Execute Command runs attacker payload.\n4. Attacker gains RCE as n8n process user.",
-      "remediation": "Authenticate the webhook. Pass model_path only as a validated absolute path allowlisted under a project root; never interpolate into a shell string — use argv array or a fixed converter wrapper.",
+      "remediation": "Authenticate the webhook. Pass model_path only as a validated absolute path allowlisted under a project root; never interpolate into a shell string \u2014 use argv array or a fixed converter wrapper.",
       "verified": false,
       "status": "candidate"
     },
@@ -35,13 +35,13 @@
       "input_controlled": "bash_command (and task_id / filepath / dag_id / python_callable)",
       "sink": "f-string into generated Airflow DAG Python file; BashOperator execution",
       "impact": "RCE as Airflow worker when the generated DAG is deployed",
-      "executable": "Template Python — live when generate_dag_code/save_dag output is placed in Airflow dags/",
+      "executable": "Template Python \u2014 live when generate_dag_code/save_dag output is placed in Airflow dags/",
       "evidence": [
         "2_DDC_Book/4.2-ETL-Automation/airflow-dag/SKILL.md:74-81",
         "2_DDC_Book/4.2-ETL-Automation/airflow-dag/SKILL.md:189-196",
         "2_DDC_Book/4.2-ETL-Automation/airflow-dag/SKILL.md:222-227"
       ],
-      "attack_path": "1. Operator uses ConstructionDAGBuilder as a live DAG generator.\n2. Attacker supplies bash_command with quote breakout + Python payload.\n3. save_dag writes malicious DAG.\n4. Airflow imports/runs it → RCE.",
+      "attack_path": "1. Operator uses ConstructionDAGBuilder as a live DAG generator.\n2. Attacker supplies bash_command with quote breakout + Python payload.\n3. save_dag writes malicious DAG.\n4. Airflow imports/runs it \u2192 RCE.",
       "remediation": "Use ast/repr-safe literals or jinja with autoescape for codegen. Never embed raw strings in generated source. Prefer parameterized BashOperator env/templates with allowlisted commands.",
       "verified": false,
       "status": "candidate"
@@ -55,7 +55,7 @@
       "input_controlled": "project_id, project_name, site_lat, site_lon, distribution_list",
       "sink": "emailSend toEmail; Procore httpRequest with OAuth; OpenWeatherMap with env API key",
       "impact": "Email spam/phishing via company mail; Procore project data exfil via stolen OAuth context; API quota abuse",
-      "executable": "Template — live when n8n workflow imported",
+      "executable": "Template \u2014 live when n8n workflow imported",
       "evidence": [
         "3_DDC_Insights/Automation-Workflows/n8n-daily-report/SKILL.md:35-41",
         "3_DDC_Insights/Automation-Workflows/n8n-daily-report/SKILL.md:64-70",
@@ -76,7 +76,7 @@
       "input_controlled": "uploaded image bytes / image_data, filename, project_id metadata",
       "sink": "Anthropic Messages API; Airtable create",
       "impact": "API cost abuse; integrity of safety reporting / official daily photo reports",
-      "executable": "Template — live when n8n workflow imported",
+      "executable": "Template \u2014 live when n8n workflow imported",
       "evidence": [
         "3_DDC_Insights/Automation-Workflows/n8n-photo-report/SKILL.md:27-35",
         "3_DDC_Insights/Automation-Workflows/n8n-photo-report/SKILL.md:49-84",
@@ -92,12 +92,12 @@
       "severity": "high",
       "location": "1_DDC_Toolkit/Document-Control/rfi-management/SKILL.md",
       "title": "Unauth /rfi-notification webhook drives email/Telegram with attacker subject/assigned_to",
-      "description": "Webhook /rfi-notification has no auth. Attacker sets assigned_to (looks up Contacts sheet), subject, rfi_number, priority. Email subject \"[RFI {{rfi_number}}] {{subject}}\" and body/Telegram text include attacker strings — CRLF in subject enables header injection on SMTP paths; assigned_to can target real staff roles; Telegram goes to looked-up telegram_id.",
+      "description": "Webhook /rfi-notification has no auth. Attacker sets assigned_to (looks up Contacts sheet), subject, rfi_number, priority. Email subject \"[RFI {{rfi_number}}] {{subject}}\" and body/Telegram text include attacker strings \u2014 CRLF in subject enables header injection on SMTP paths; assigned_to can target real staff roles; Telegram goes to looked-up telegram_id.",
       "attacker": "Unauthenticated webhook client",
       "input_controlled": "rfi_number, subject, assigned_to, date_required, priority",
       "sink": "Email subject/body; Telegram sendMessage; Google Sheets filter",
       "impact": "Spear-phishing via company email/Telegram; email header injection; notification spam to staff",
-      "executable": "Template — live when n8n workflow imported",
+      "executable": "Template \u2014 live when n8n workflow imported",
       "evidence": [
         "1_DDC_Toolkit/Document-Control/rfi-management/SKILL.md:532-582"
       ],
@@ -110,12 +110,12 @@
       "severity": "high",
       "location": "4_DDC_Curated/Document-Generation/email-construction/SKILL.md",
       "title": "SMTP Subject/headers unsanitized; attachment paths opened and emailed",
-      "description": "ConstructionEmailSender sets msg['Subject'] = email_data['subject'] with no CRLF stripping — classic email header injection (extra Bcc/Cc/To). Attachment paths from email_data['attachments'] are open()'d and attached without path allowlisting — local file disclosure into outbound mail.",
+      "description": "ConstructionEmailSender sets msg['Subject'] = email_data['subject'] with no CRLF stripping \u2014 classic email header injection (extra Bcc/Cc/To). Attachment paths from email_data['attachments'] are open()'d and attached without path allowlisting \u2014 local file disclosure into outbound mail.",
       "attacker": "Caller who controls email_data subject/cc/attachments (agent tool args, form input, RFI log fields)",
       "input_controlled": "email_data['subject'], email_data['cc'], email_data['attachments']",
       "sink": "email.mime headers; open(attachment_path)",
-      "impact": "Header injection → silent BCC to attacker; read arbitrary local files into email attachments",
-      "executable": "Template Python class — live when deployed as mail helper",
+      "impact": "Header injection \u2192 silent BCC to attacker; read arbitrary local files into email attachments",
+      "executable": "Template Python class \u2014 live when deployed as mail helper",
       "evidence": [
         "4_DDC_Curated/Document-Generation/email-construction/SKILL.md:415-436"
       ],
@@ -133,13 +133,13 @@
       "input_controlled": "WhereCondition.value; insert/update data dict values; filter values",
       "sink": "f-string SQL construction (second-order when executed by consumer)",
       "impact": "SQL injection against construction ERP/cost/schedule databases",
-      "executable": "Template — query builder only; impact when generated SQL is executed (common agent pattern)",
+      "executable": "Template \u2014 query builder only; impact when generated SQL is executed (common agent pattern)",
       "evidence": [
         "2_DDC_Book/2.1-Data-Types-Classification/sql-query-builder/SKILL.md:70-95",
         "2_DDC_Book/2.1-Data-Types-Classification/sql-query-builder/SKILL.md:287-353",
         "2_DDC_Book/3.4-ERP-Integration/erp-data-extractor/SKILL.md:275-290"
       ],
-      "attack_path": "1. Deploy ConstructionQueryBuilder as a tool that builds then executes SQL.\n2. Attacker sets status value to x' OR '1'='1 or description to '); DROP TABLE cost_items;--.\n3. Consumer executes returned string → SQLi.",
+      "attack_path": "1. Deploy ConstructionQueryBuilder as a tool that builds then executes SQL.\n2. Attacker sets status value to x' OR '1'='1 or description to '); DROP TABLE cost_items;--.\n3. Consumer executes returned string \u2192 SQLi.",
       "remediation": "Use parameterized queries / bound parameters only. If string building is required for demos, escape quotes and allowlist identifiers.",
       "verified": false,
       "status": "candidate"
@@ -147,19 +147,19 @@
     {
       "severity": "high",
       "location": "5_DDC_Innovative/risk-assessment-ml/SKILL.md (+ change-order-analysis, cost-prediction)",
-      "title": "joblib.load of attacker-controlled model path → RCE (distinct from pickle retrainer)",
+      "title": "joblib.load of attacker-controlled model path \u2192 RCE (distinct from pickle retrainer)",
       "description": "load_models(path) / load_model(filepath) call joblib.load on a caller-supplied path with no integrity check. joblib uses pickle under the hood; a planted .pkl/.joblib yields arbitrary code execution on load. Distinct sink/files from already-reported ml-model-retrainer pickle.load.",
       "attacker": "Anyone who can write a model file into a path later passed to load_models (shared volume, poisoned artifact, supply-chain)",
       "input_controlled": "path / filepath argument to load_models/load_model",
       "sink": "joblib.load",
       "impact": "RCE in the ML scoring process; potential falsified risk/CO/cost predictions if only weights swapped",
-      "executable": "Template Python — live when models are loaded in production pipelines",
+      "executable": "Template Python \u2014 live when models are loaded in production pipelines",
       "evidence": [
         "5_DDC_Innovative/risk-assessment-ml/SKILL.md:355-361",
         "5_DDC_Innovative/change-order-analysis/SKILL.md:404-412",
         "2_DDC_Book/4.5-ML-Cost-Prediction/cost-prediction/SKILL.md:402-407"
       ],
-      "attack_path": "1. Operator deploys RiskPredictor.load_models.\n2. Attacker plants malicious joblib artifact at the configured path (or tricks path arg).\n3. load_models deserializes → RCE.",
+      "attack_path": "1. Operator deploys RiskPredictor.load_models.\n2. Attacker plants malicious joblib artifact at the configured path (or tricks path arg).\n3. load_models deserializes \u2192 RCE.",
       "remediation": "Prefer safe formats (ONNX/skops with trusted loading). Sign and verify model hashes. Never load untrusted joblib/pickle.",
       "verified": false,
       "status": "candidate"
@@ -173,7 +173,7 @@
       "input_controlled": "task.name, project_name",
       "sink": "HTML string concatenation",
       "impact": "Stored XSS in schedule reports",
-      "executable": "Template — live when HTML export is served/opened",
+      "executable": "Template \u2014 live when HTML export is served/opened",
       "evidence": [
         "2_DDC_Book/3.3-4D-BIM-CO2-Simulation/gantt-chart/SKILL.md:211-241"
       ],
@@ -184,7 +184,7 @@
       "severity": "medium",
       "location": "5_DDC_Innovative/defect-detection-ai/SKILL.md",
       "title": "torch.load(model_path) without weights_only=True",
-      "description": "DefectDetector __init__ loads caller model_path via torch.load. Older torch versions deserialize full pickles → RCE. Related to joblib/pickle class.",
+      "description": "DefectDetector __init__ loads caller model_path via torch.load. Older torch versions deserialize full pickles \u2192 RCE. Related to joblib/pickle class.",
       "attacker": "Supplier of model_path artifact",
       "input_controlled": "model_path",
       "sink": "torch.load",
@@ -213,7 +213,7 @@
     "No verify=False / ssl._create_unverified_context / PROTOCOL_TLSv1",
     "No yaml.load / marshal.loads",
     "No ZipFile.extractall path traversal",
-    "CAD converter subprocess.run uses argv lists (not shell=True) — no classic shell injection there",
+    "CAD converter subprocess.run uses argv lists (not shell=True) \u2014 no classic shell injection there",
     "prompt-templates uses Template.safe_substitute (no SSTI)",
     "No MCP path injection beyond oce-mcp-integration"
   ],
