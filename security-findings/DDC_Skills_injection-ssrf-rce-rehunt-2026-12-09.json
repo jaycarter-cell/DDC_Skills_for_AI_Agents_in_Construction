@@ -2,7 +2,7 @@
   "hunt": "injection-ssrf-rce-path-deser-webhook-secrets-rehunt",
   "date": "2026-12-09",
   "bcId": "bc-b96573e2-bf48-512b-bc56-085717348a01",
-  "commit": "91e0574d48cf9c9af3f9276d41c93ac713ca1989",
+  "commit": "887523680d78e00ae2707689bf2fe0554ee3f53e",
   "branch": "main",
   "run": "https://cursor.com/agents/bc-b96573e2-bf48-512b-bc56-085717348a01",
   "result": "1 CRITICAL + 7 HIGH (+2 MEDIUM noted)",
