@@ -1,0 +1,184 @@
+{
+  "hunt": "Schedule / Sustainability / Analytics / BIM-Cost leftovers / Innovative / OCE — NEW MEDIUM+ complete chains",
+  "repo": "jaycarter-cell/DDC_Skills_for_AI_Agents_in_Construction",
+  "commit_hash": "3e27858495d4c5cee91f07d686cb85a1dc0d5b1e",
+  "background_composer_id": "bc-313a8909-77d0-588f-91a3-242670ca260d",
+  "detected_at_pst": "2026-12-16T01:47:16-08:00",
+  "scope": [
+    "1_DDC_Toolkit/Schedule-Management/*",
+    "1_DDC_Toolkit/Schedule-Integration/*",
+    "3_DDC_Insights/Schedule-Optimization/*",
+    "1_DDC_Toolkit/Sustainability/*",
+    "1_DDC_Toolkit/Analytics/*",
+    "1_DDC_Toolkit/BIM-Analysis/bim-classification-ai",
+    "1_DDC_Toolkit/BIM-Analysis/progress-photo-analyzer",
+    "1_DDC_Toolkit/BIM-Visualization/nobim-image-generator",
+    "1_DDC_Toolkit/Cost-Management/cash-flow-forecaster",
+    "1_DDC_Toolkit/Resource-Management/labor-productivity-analyzer",
+    "5_DDC_Innovative/{permit-tracking-automation,generative-ai-design,material-passports-circular,digital-twin-sync,ai-agent-orchestration,ai-act-compliance,embodied-carbon-esg,energy-simulation,enterprise-risk-aggregator,change-order-analysis,clash-detection-analysis,safety-compliance-checker,n8n-workflow-automation,open-construction-estimate}",
+    "6_OpenConstructionERP/*"
+  ],
+  "skipped_already_reported": [
+    "BIM clash architectural tag hide",
+    "carbon Glulam substring",
+    "BIM validation IFC skip",
+    "schedule-cost-link percent_complete EV forge",
+    "resource-pool max() overbook",
+    "digital-twin unauth WS",
+    "n8n-workflow-automation executeCommand/SQLi",
+    "carbon-calculator add_custom_factor=0",
+    "equipment assign maintenance",
+    "labor dual-book",
+    "clash-detection center-distance"
+  ],
+  "result_summary": "5 HIGH — new complete exploitable chains with local PoC",
+  "findings": [
+    {
+      "severity": "high",
+      "location": "3_DDC_Insights/Schedule-Optimization/look-ahead-scheduler/SKILL.md",
+      "title": "Make-ready skips out-of-window predecessors and accepts empty-note RESOLVED, so daily plans authorize work that is not ready",
+      "description": "LookAheadScheduler is the live LPS make-ready / daily-coordination gate (import_from_master / add_constraint / update_constraint / analyze_make_ready / generate_daily_plan / generate_look_ahead_report). analyze_make_ready only evaluates predecessors that are present in self.activities; predecessors outside the look-ahead import window are dropped from the all(...) check, so all([]) is True. update_constraint writes ConstraintStatus.RESOLVED with no evidence, photo, or permit document — empty notes are enough. generate_daily_plan then schedules every activity with can_start=True. Local PoC: foundation FND outside a 3-week window; steel STL depends on FND and has an open PERMIT; after update_constraint(RESOLVED, notes='') STL is Ready/can_start while FND was never imported.",
+      "impact": "Official look-ahead Ready status and daily coordination plans authorize steel/MEP/concrete without completed predecessors or real permit/inspection clearance. That is a false make-ready work-authorization chain used for crew dispatch.",
+      "verified": true,
+      "status": "active",
+      "background_composer_id": "bc-313a8909-77d0-588f-91a3-242670ca260d",
+      "commit_hash": "3e27858495d4c5cee91f07d686cb85a1dc0d5b1e",
+      "detected_at_pst": "2026-12-16T01:47:16-08:00",
+      "attack_path": "1. Operator deploys LookAheadScheduler as the live make-ready / daily plan engine.\n2. Attacker (colluding superintendent or poisoned master import) keeps unfinished predecessors outside look_ahead_weeks, or uses a short window so critical predecessors are not imported.\n3. Attacker calls update_constraint(RESOLVED) on PERMIT/INSPECTION/MATERIAL constraints with empty notes.\n4. analyze_make_ready marks the activity Ready; generate_daily_plan / look-ahead report dispatch crews.",
+      "evidence": [
+        "3_DDC_Insights/Schedule-Optimization/look-ahead-scheduler/SKILL.md:126-154",
+        "3_DDC_Insights/Schedule-Optimization/look-ahead-scheduler/SKILL.md:178-191",
+        "3_DDC_Insights/Schedule-Optimization/look-ahead-scheduler/SKILL.md:193-224",
+        "3_DDC_Insights/Schedule-Optimization/look-ahead-scheduler/SKILL.md:258-265",
+        "3_DDC_Insights/Schedule-Optimization/look-ahead-scheduler/SKILL.md:379-384"
+      ],
+      "remediation": "Treat missing predecessors as blocked, not complete. Refuse RESOLVED without evidence path / verifier identity for PERMIT/INSPECTION/MATERIAL. Do not set can_start from empty-note status alone. Fail closed when a required predecessor id is absent from the imported set.",
+      "poc": "FND outside 3-week window; STL predecessors=['FND'] + PERMIT; after empty RESOLVED → ready=['STL'], can_start=True, FND not imported"
+    },
+    {
+      "severity": "high",
+      "location": "3_DDC_Insights/Schedule-Optimization/schedule-compression/SKILL.md",
+      "title": "fast_track_schedule subtracts attacker overlap_days from reported duration without changing the CPM network; identify_critical_path trusts is_critical",
+      "description": "ScheduleCompressor is the live crash/fast-track recovery planner (add_fast_track_option / fast_track_schedule / optimize_compression / generate_compression_report). fast_track_schedule sums attacker-controlled FastTrackOption.overlap_days and sets new_project_duration = project_duration - total_overlap without modifying predecessors, durations, or recalculating a true overlapped CPM. identify_critical_path returns activities where is_critical was supplied at add_activity time instead of computing float. Local PoC: real CPM duration 70 days; add_fast_track_option(overlap_days=60, risk_level='low') → plan.new_project_duration=10 while calculate_project_duration() remains 70.",
+      "impact": "Owner recovery plans, LD negotiations, and bid acceleration commitments consume CompressionPlan.new_project_duration / achieved_reduction. A colluding planner publishes a forged 60-day recovery while the live network is unchanged.",
+      "verified": true,
+      "status": "active",
+      "background_composer_id": "bc-313a8909-77d0-588f-91a3-242670ca260d",
+      "commit_hash": "3e27858495d4c5cee91f07d686cb85a1dc0d5b1e",
+      "detected_at_pst": "2026-12-16T01:47:16-08:00",
+      "attack_path": "1. Operator deploys ScheduleCompressor as the official acceleration / recovery engine.\n2. Attacker adds a FastTrackOption with inflated overlap_days and risk_level=low (or marks landscaping is_critical=True while real critical path is False).\n3. fast_track_schedule / optimize_compression emits new_project_duration = CPM - phantom overlap.\n4. Compression report / owner pack shows the forged shorter schedule.",
+      "evidence": [
+        "3_DDC_Insights/Schedule-Optimization/schedule-compression/SKILL.md:105-122",
+        "3_DDC_Insights/Schedule-Optimization/schedule-compression/SKILL.md:166-174",
+        "3_DDC_Insights/Schedule-Optimization/schedule-compression/SKILL.md:255-295",
+        "3_DDC_Insights/Schedule-Optimization/schedule-compression/SKILL.md:297-325"
+      ],
+      "remediation": "Apply overlaps by rewriting the activity graph and recompute CPM for new_project_duration. Cap overlap_days by predecessor residual duration. Derive is_critical from float==0, never from caller flags. Set achieved_reduction from measured duration delta only.",
+      "poc": "CPM=70; overlap_days=60 low-risk → plan.new_project_duration=10; calculate_project_duration() still 70"
+    },
+    {
+      "severity": "high",
+      "location": "5_DDC_Innovative/energy-simulation/SKILL.md",
+      "title": "ComplianceChecker.check_envelope never evaluates floors despite floor_u_max, so non-compliant ground floors still pass",
+      "description": "ComplianceChecker is the live energy-code gate (check_envelope / check_lighting against ASHRAE 90.1 / IECC tables). EnergyCodeRequirements stores floor_u_max, and BuildingGeometry.floors carries assembly.u_value used by heating-load math, but check_envelope only loops walls, windows, and roofs. Floors are never compared to floor_u_max. Distinct from the previously discarded empty-envelope soft pass: here a populated building with failing floors still returns compliant=True. Local PoC: walls/windows/roof within limits, floor U=2.0 vs IECC floor_u_max=0.30 → compliant=True, issues=[].",
+      "impact": "Code-compliance packs and permit energy forms that consume check_envelope.compliant greenlight envelopes that fail floor insulation requirements. That is an energy-code authorization forge.",
+      "verified": true,
+      "status": "active",
+      "background_composer_id": "bc-313a8909-77d0-588f-91a3-242670ca260d",
+      "commit_hash": "3e27858495d4c5cee91f07d686cb85a1dc0d5b1e",
+      "detected_at_pst": "2026-12-16T01:47:16-08:00",
+      "attack_path": "1. Operator deploys ComplianceChecker.check_envelope as the IECC/ASHRAE gate.\n2. Attacker (colluding designer or poisoned BIM envelope export) supplies floors with U above floor_u_max while walls/roofs/windows pass.\n3. check_envelope never reads building.floors.\n4. Official result compliant=True with empty issues is used for energy-code sign-off.",
+      "evidence": [
+        "5_DDC_Innovative/energy-simulation/SKILL.md:158-163",
+        "5_DDC_Innovative/energy-simulation/SKILL.md:424-458",
+        "5_DDC_Innovative/energy-simulation/SKILL.md:466-522",
+        "5_DDC_Innovative/energy-simulation/SKILL.md:218-222"
+      ],
+      "remediation": "Loop building.floors against floor_u_max exactly like roofs/walls. Fail closed when floors is empty for a conditioned building. Keep heating-load floor U and compliance floor U on the same assembly objects.",
+      "poc": "IECC floor_u_max=0.30; floor U=2.0; walls/roof/windows OK → compliant=True, issues=[]"
+    },
+    {
+      "severity": "high",
+      "location": "5_DDC_Innovative/open-construction-estimate/SKILL.md",
+      "title": "Unmatched BIM elements return $0 and are omitted from estimates, so project totals silently underbid",
+      "description": "OpenConstructionEstimator is the live open-price estimating engine (estimate_element / estimate_project / export_estimate). When match_bim_element returns no rows, estimate_element returns status=no_match and estimated_cost=0 without appending to self.estimates. estimate_project then sums only self.estimates into total_cost while element_count still counts every input element. Low-confidence top hits are also appended with no similarity floor (matched_count uses >0.5 only as a metric). Distinct from already-reported bim-cost-estimation _convert_units fail-open: this path drops entire elements from the money total. Local PoC: 10 unmatched steel elements + 1 cheap paint match → element_count=11, details length=1, total_cost=10.",
+      "impact": "GMP / tender Excel exports understate structural packages by every unmatched line. Owner and bid awards follow the underbid total_cost.",
+      "verified": true,
+      "status": "active",
+      "background_composer_id": "bc-313a8909-77d0-588f-91a3-242670ca260d",
+      "commit_hash": "3e27858495d4c5cee91f07d686cb85a1dc0d5b1e",
+      "detected_at_pst": "2026-12-16T01:47:16-08:00",
+      "attack_path": "1. Operator deploys OpenConstructionEstimator as the live open-database estimate / Excel export.\n2. Attacker poisons BIM descriptions or uses a sparse price CSV so structural elements return no matches (or only low-confidence cheap substitutes).\n3. estimate_element omits no_match rows from self.estimates; low-confidence hits still enter total_cost.\n4. estimate_project / export_estimate publish the understated total_cost.",
+      "evidence": [
+        "5_DDC_Innovative/open-construction-estimate/SKILL.md:268-307",
+        "5_DDC_Innovative/open-construction-estimate/SKILL.md:309-334",
+        "5_DDC_Innovative/open-construction-estimate/SKILL.md:336-361",
+        "5_DDC_Innovative/open-construction-estimate/SKILL.md:363-370"
+      ],
+      "remediation": "Fail closed when any element is unmatched or below a confidence floor: exclude from 'complete' totals and refuse export. Surface no_match as blocking exceptions. Do not add low-confidence lines into total_cost used for GMP.",
+      "poc": "10 ghost unmatched + 1 paint qty10@$1 → total_cost=10, element_count=11, details=1"
+    },
+    {
+      "severity": "high",
+      "location": "5_DDC_Innovative/clash-detection-analysis/SKILL.md",
+      "title": "_get_geometry except:return None skips elements, so hard clashes never enter get_summary / Excel",
+      "description": "ClashDetector is the Innovative live Structure-MEP clash gate (detect_hard_clashes / run_all_clash_tests / get_summary / export_clash_report). _get_geometry swallows every ifcopenshell tessellation error with bare except and returns None. detect_hard_clashes then continue-skips that element for all pair tests. Quick Start get_bbox has the same fail-open (except → None,None → check_bbox_clash False). Distinct from Toolkit bim-clash architectural-tag hide (discipline filter) and center-distance severity under-rank: this path never creates a Clash row at all when geometry fails. Official get_summary.total can be 0 while overlapping members exist.",
+      "impact": "Coordination sign-off and clash Excel/HTML packs treat the federated model as clear. Fire main / duct through structure that fails tessellation is invisible to pour/install authorization.",
+      "verified": true,
+      "status": "active",
+      "background_composer_id": "bc-313a8909-77d0-588f-91a3-242670ca260d",
+      "commit_hash": "3e27858495d4c5cee91f07d686cb85a1dc0d5b1e",
+      "detected_at_pst": "2026-12-16T01:47:16-08:00",
+      "attack_path": "1. Operator deploys ClashDetector / run_all_clash_tests as the live clash report.\n2. Attacker ships IFC with broken or unsupported geometry on clash-critical elements (or relies on honest tessellation failures).\n3. _get_geometry returns None; detect_hard_clashes skips the element pair.\n4. get_summary / export_clash_report show total=0; coordination proceeds.",
+      "evidence": [
+        "5_DDC_Innovative/clash-detection-analysis/SKILL.md:38-51",
+        "5_DDC_Innovative/clash-detection-analysis/SKILL.md:107-127",
+        "5_DDC_Innovative/clash-detection-analysis/SKILL.md:142-153",
+        "5_DDC_Innovative/clash-detection-analysis/SKILL.md:290-303",
+        "5_DDC_Innovative/clash-detection-analysis/SKILL.md:380-405"
+      ],
+      "remediation": "Fail closed: count geometry failures as blocking exceptions and refuse a clean summary until every required type tessellates. Do not continue-skip None geometry in hard-clash loops. Surface skipped GlobalIds in the report.",
+      "poc": "Code-traced: except→None then continue; get_summary empty when all clash partners fail tessellation"
+    }
+  ],
+  "near_misses_discarded": [
+    {
+      "item": "Sustainability co2-carbon-footprint inflated gfa_m2 / gfa_m2=0 → kgco2_per_m2 understated",
+      "reason": "Constructor GFA is privileged operator input; intensity metric only. Below authorizing bar vs custom-factor/Glulam siblings already filed. PoC confirmed but held out of top 5."
+    },
+    {
+      "item": "carbon-calculator unit-mismatch still multiplies; unknown uses category default",
+      "reason": "Soft miscalc; add_custom_factor=0 already reported as the strong greenwash API."
+    },
+    {
+      "item": "schedule-delay-analyzer / Insights delay-analysis self-classify EXCUSABLE_COMPENSABLE",
+      "reason": "Already discarded as sibling of delay EOT class."
+    },
+    {
+      "item": "change-order-analysis approve DRAFT→APPROVED / joblib.load",
+      "reason": "Approve is sibling of already-reported CO managers; joblib already filed in injection hunt."
+    },
+    {
+      "item": "permit-tracking DRAFT→ISSUED; safety-compliance empty required_ppe; digital-twin WS; n8n executeCommand",
+      "reason": "Explicitly already reported / skip list."
+    },
+    {
+      "item": "cash-flow retention_percent negative; progress-photo metadata CV stub; enterprise-risk self-scored probability",
+      "reason": "Forecast/advisory or docs-only; no new authorizing boolean."
+    },
+    {
+      "item": "OCE MCP/docs wrappers; embodied-carbon-esg; generative-ai-design; material-passports; ai-act; ai-agent-orchestration",
+      "reason": "Documentation only — no executable gate in THIS repo."
+    },
+    {
+      "item": "weather can_work_in_rain / outdoor=False hide delays",
+      "reason": "Advisory delay forecast; no work-clearance boolean."
+    },
+    {
+      "item": "schedule-cost-link record_actual_cost / percent_complete",
+      "reason": "percent_complete EV forge already reported."
+    }
+  ],
+  "slack": "SendSlackMessage tool unavailable in this run",
+  "open_git_pr": "Findings committed on main per cloud branch instructions"
+}
