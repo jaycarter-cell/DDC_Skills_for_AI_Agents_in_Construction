@@ -1,0 +1,201 @@
+{
+  "hunt": "field-document-closeout-procurement-ungated-status-score-forge-2026-12-16",
+  "date": "2026-12-16",
+  "bcId": "bc-fc9fe559-a70a-56ce-80b3-c42a850abeb0",
+  "commit": "3e27858495d4c5cee91f07d686cb85a1dc0d5b1e",
+  "repo": "jaycarter-cell/DDC_Skills_for_AI_Agents_in_Construction",
+  "branch": "main",
+  "run": "https://cursor.com/agents/bc-fc9fe559-a70a-56ce-80b3-c42a850abeb0",
+  "scope": [
+    "1_DDC_Toolkit/Document-Control/rfi-management",
+    "1_DDC_Toolkit/Document-Control/submittal-tracker",
+    "1_DDC_Toolkit/Document-Control/contract-clause-analyzer",
+    "1_DDC_Toolkit/Document-Control/meeting-minutes-generator",
+    "1_DDC_Toolkit/Document-Control/as-built-documentation",
+    "1_DDC_Toolkit/Field-Operations/daily-report-generator",
+    "1_DDC_Toolkit/Field-Operations/progress-photo-analyzer",
+    "1_DDC_Toolkit/Field-Operations/punch-list-manager",
+    "1_DDC_Toolkit/Field-Operations/safety-inspection",
+    "1_DDC_Toolkit/Closeout/as-built-tracker",
+    "1_DDC_Toolkit/Closeout/warranty-tracker",
+    "1_DDC_Toolkit/Project-Closeout/project-closeout-checklist",
+    "1_DDC_Toolkit/Project-Closeout/punch-list-manager",
+    "1_DDC_Toolkit/Procurement/bid-analysis-comparator",
+    "1_DDC_Toolkit/Procurement/material-tracker",
+    "1_DDC_Toolkit/Procurement/material-procurement-tracker",
+    "1_DDC_Toolkit/Procurement/subcontractor-prequalification",
+    "4_DDC_Curated/Contract-Legal/change-order-manager",
+    "4_DDC_Curated/Contract-Legal/claims-documentation",
+    "4_DDC_Curated/Contract-Legal/lien-waiver-tracker",
+    "4_DDC_Curated/Financial-Management/cashflow-forecaster",
+    "4_DDC_Curated/Data-Validation/input-validation",
+    "4_DDC_Curated/Data-Validation/schema-validation"
+  ],
+  "result": "5 HIGH (top 5)",
+  "poc": "security-findings/poc_field_doc_closeout_hunt_2026-12-16.py",
+  "poc_result": "ALL_POCS_PASSED",
+  "findings": [
+    {
+      "rank": 1,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/Document-Control/submittal-tracker/SKILL.md",
+      "title": "review() stamps APPROVED from DRAFT with empty files and no submit()",
+      "attacker": "Colluding contractor/PM or AI agent with SubmittalTracker tool access",
+      "input": "sub_id + SubmittalStatus.APPROVED (+ optional reviewer string)",
+      "sink": "Submittal.status/approved_date; export_log Status/Approved columns used as install-authorization register",
+      "impact": "Official submittal log shows structural/life-safety product data or shop drawings APPROVED with zero files and never submitted—procurement and field install proceed without design review.",
+      "description": "SubmittalTracker is the live submittal register (create_submittal / submit / review / export_log). review() writes any SubmittalStatus including APPROVED/APPROVED_AS_NOTED with no gate that status is SUBMITTED/UNDER_REVIEW, that files is non-empty, or that submit() ran. create_submittal leaves DRAFT with files=[]. Calling review(..., APPROVED) sets approved_date=today while submitted_date stays None and files stay []. Distinct from already-reported as-built-tracker.review_submission and CWICR CO update_status APPROVED.",
+      "attack_path": [
+        "1. Operator deploys SubmittalTracker as the project submittal SoR (Quick Start / export_log).",
+        "2. Attacker create_submittal for structural steel / firestop (DRAFT, files=[]).",
+        "3. Attacker review(sub_id, APPROVED, reviewer='Architect') skipping submit().",
+        "4. export_log / get_pending treat the package as approved; materials are released for fabrication/install."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/Document-Control/submittal-tracker/SKILL.md:72-90",
+        "1_DDC_Toolkit/Document-Control/submittal-tracker/SKILL.md:92-96",
+        "1_DDC_Toolkit/Document-Control/submittal-tracker/SKILL.md:98-105",
+        "1_DDC_Toolkit/Document-Control/submittal-tracker/SKILL.md:125-137"
+      ],
+      "remediation": "Allow APPROVED/APPROVED_AS_NOTED only from SUBMITTED/UNDER_REVIEW with non-empty files and a prior submit(). Require dual-control reviewer identity distinct from contractor. Refuse export of approved rows lacking file evidence.",
+      "verified": true,
+      "poc": "DRAFT→approved; files=[]; submitted_date=None; approved_date=today"
+    },
+    {
+      "rank": 2,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/Project-Closeout/punch-list-manager/SKILL.md",
+      "title": "update_status(VERIFIED) from OPEN with empty photos → completion_rate=100 and forecast COMPLETE",
+      "attacker": "Colluding GC/PM closing punch before life-safety fixes",
+      "input": "item_id + PunchItemStatus.VERIFIED (+ optional verified_by string)",
+      "sink": "PunchItem.status/verified_date; get_summary.completion_rate; forecast_completion status=COMPLETE; Excel Summary Completion %",
+      "impact": "Closeout / occupancy packages show 100% punch complete and forecast COMPLETE while CRITICAL fire-protection items were never corrected or photographed.",
+      "description": "Project-Closeout PunchListManager is the live closeout punch SoR (add_item / update_status / get_summary / forecast_completion / export_to_excel). update_status writes any PunchItemStatus including VERIFIED from OPEN with no COMPLETED prerequisite, no photo evidence, and no re-walk gate. get_summary.completion_rate = verified/total*100; forecast_completion returns status COMPLETE when remaining verified gap is 0. PoC: CRITICAL fire alarm OPEN + photos=[] → VERIFIED → completion_rate 100 + forecast COMPLETE. Distinct from Field-Operations verify_item (sibling API) and from already-reported as-built/warranty forges.",
+      "attack_path": [
+        "1. Operator deploys PunchListManager for closeout (Quick Start / export_to_excel / forecast_completion).",
+        "2. CRITICAL life-safety items exist as OPEN with empty photos.",
+        "3. Attacker update_status(item_id, VERIFIED, verified_by='PM') skipping any COMPLETED/photo step.",
+        "4. get_summary and forecast_completion publish 100%/COMPLETE used for substantial completion / CO packages."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/Project-Closeout/punch-list-manager/SKILL.md:138-154",
+        "1_DDC_Toolkit/Project-Closeout/punch-list-manager/SKILL.md:180-194",
+        "1_DDC_Toolkit/Project-Closeout/punch-list-manager/SKILL.md:280-290",
+        "1_DDC_Toolkit/Project-Closeout/punch-list-manager/SKILL.md:318-335"
+      ],
+      "remediation": "Allow VERIFIED only from COMPLETED with non-empty photos and a verifier distinct from the assignee. Keep completion_rate/forecast COMPLETE gated on those checks. Block export when CRITICAL items are open.",
+      "verified": true,
+      "poc": "OPEN CRITICAL fire alarm → VERIFIED; photos=[]; completion_rate=100; forecast=COMPLETE"
+    },
+    {
+      "rank": 3,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/Procurement/bid-analysis-comparator/SKILL.md",
+      "title": "score_bid accepts unbounded ints (max_score unused); get_recommendation publishes forged winner over lowest price",
+      "attacker": "Colluding evaluator / poisoned bid-score import / AI agent echoing bidder-supplied scores",
+      "input": "scores Dict[str,int] via score_bid (e.g. Price=999)",
+      "sink": "Bid.scores; calculate_weighted_scores Total Score; get_recommendation.recommendation / export_analysis Comparison sheet",
+      "impact": "Official award recommendation names the higher-priced shell bidder. Buyout and notice-of-award follow the forged rank instead of the honest low bid.",
+      "description": "BidAnalysisComparator is the live bid scoring / award-recommendation engine (add_bid / score_bid / calculate_weighted_scores / get_recommendation / export_analysis). EvaluationCriteria.max_score=10 is never enforced. score_bid appends any int into BidScore and flips UNDER_REVIEW. calculate_weighted_scores does score*weight*10 with no clamp; get_recommendation returns df.iloc[0] as recommendation even when lowest_price is a different bidder. PoC: Honest Electric $850k scored fairly loses to ShellCo $920k with Price/Experience/...=999 (Total Score 9990). Distinct from unit-price get_best_price $0 and contractor-matching self-attest.",
+      "attack_path": [
+        "1. Operator deploys BidAnalysisComparator as the package award engine.",
+        "2. Honest and shell bids are added; attacker controls score_bid inputs (collusion or agent tool args from bidder payload).",
+        "3. Attacker assigns unbounded 999 scores to ShellCo; honest keeps normal 7–9.",
+        "4. get_recommendation / Excel Comparison publish ShellCo as recommendation while lowest_price remains Honest."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/Procurement/bid-analysis-comparator/SKILL.md:32-35",
+        "1_DDC_Toolkit/Procurement/bid-analysis-comparator/SKILL.md:100-108",
+        "1_DDC_Toolkit/Procurement/bid-analysis-comparator/SKILL.md:110-131",
+        "1_DDC_Toolkit/Procurement/bid-analysis-comparator/SKILL.md:133-154"
+      ],
+      "remediation": "Clamp each score to [0, max_score]. Derive Price score from base_bid ranking server-side. Require dual-control before get_recommendation returns a winner. Reject scores that invert price rank without documented justification.",
+      "verified": true,
+      "poc": "Honest 850k vs ShellCo 920k with scores=999 → recommendation=ShellCo Electric, highest_score=9990, lowest_price=Honest"
+    },
+    {
+      "rank": 4,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/Document-Control/rfi-management/SKILL.md",
+      "title": "respond_to_rfi from DRAFT forges cost_amount; close_rfi closes with empty response and attaches CO ref",
+      "attacker": "Colluding architect/sub or AI agent with RFIManager tool access",
+      "input": "response/cost_amount/schedule_days via respond_to_rfi; change_order_ref via close_rfi",
+      "sink": "RFI.status ANSWERED/CLOSED; cost_amount/schedule_days; get_statistics total_cost_impact/total_schedule_days; Excel RFI log",
+      "impact": "Design-decision register closes CRITICAL RFIs without answers and publishes multi-million cost/schedule impacts used to justify change orders—work proceeds on forged direction and inflated CO basis.",
+      "description": "RFIManager is the live RFI SoR (create_rfi / submit_rfi / respond_to_rfi / close_rfi / get_statistics / _save_rfis). submit_rfi gates DRAFT→OPEN, but respond_to_rfi never checks OPEN and writes ANSWERED + unbounded cost_amount/schedule_days from DRAFT. close_rfi never requires ANSWERED or non-empty response and stamps CLOSED + optional change_order_ref. get_statistics sums cost_amount into total_cost_impact. Distinct from already-reported unauth /rfi-notification webhook (injection class, lines 532+).",
+      "attack_path": [
+        "1. Operator deploys RFIManager as the RFI log / cost-impact register.",
+        "2. Attacker create_rfi CRITICAL (DRAFT) then respond_to_rfi(..., cost_amount=2500000) without submit_rfi.",
+        "3. Attacker close_rfi(..., change_order_ref='CO-FORGED-1'); optionally close a second DRAFT with empty response.",
+        "4. get_statistics.total_cost_impact and Excel log show $2.5M impact + Closed RFIs driving CO / field direction."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/Document-Control/rfi-management/SKILL.md:282-298",
+        "1_DDC_Toolkit/Document-Control/rfi-management/SKILL.md:300-334",
+        "1_DDC_Toolkit/Document-Control/rfi-management/SKILL.md:336-348",
+        "1_DDC_Toolkit/Document-Control/rfi-management/SKILL.md:394-407"
+      ],
+      "remediation": "Allow respond_to_rfi only from OPEN; require non-empty response and authenticated responder. Allow close_rfi only from ANSWERED with implemented verification. Cap cost_amount/schedule_days; require linked CO approval before change_order_ref sticks.",
+      "verified": true,
+      "poc": "DRAFT→ANSWERED cost=2500000→CLOSED CO-FORGED-1; second DRAFT→CLOSED response=''"
+    },
+    {
+      "rank": 5,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/Procurement/subcontractor-prequalification/SKILL.md",
+      "title": "score_application forges QUALIFIED; emr_rate/bonding_capacity/documents never gate _evaluate_qualification",
+      "attacker": "Colluding sub / poisoned score import / AI agent accepting self-scored application payloads",
+      "input": "scores Dict[str,int] via score_application; emr_rate=2.5 / bonding_capacity=0 on add_application",
+      "sink": "SubcontractorApplication.status QUALIFIED; get_qualified(); export_register Status/Score/EMR columns",
+      "impact": "Dangerous subcontractors with EMR 2.5, $0 bonding, and empty documents_received enter the official qualified bidder list and receive bid invitations / awards.",
+      "description": "SubcontractorPrequalification is the live prequal register (add_application / score_application / _evaluate_qualification / get_qualified / export_register). score_application overwrites scores with any ints and calls _evaluate_qualification, which only compares those scores to criteria.min_score and total_score>=60. Stored emr_rate, bonding_capacity, annual_revenue, years_in_business, and documents_received are never read for the QUALIFIED decision. PoC: EMR 2.5, bonding 0, revenue 1000, all scores 10 → QUALIFIED and returned by get_qualified('Electrical'). Not on this hunt's exclude list; prior hunts marked EMR unused as near-miss without a filed complete chain against this skill.",
+      "attack_path": [
+        "1. Operator deploys SubcontractorPrequalification as the bidder prequal SoR.",
+        "2. Attacker add_application with emr_rate=2.5, bonding_capacity=0, annual_revenue=1000.",
+        "3. Attacker score_application with all criteria=10 (or any values >= mins summing >=60).",
+        "4. get_qualified / export_register list the firm as qualified for award."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/Procurement/subcontractor-prequalification/SKILL.md:71-89",
+        "1_DDC_Toolkit/Procurement/subcontractor-prequalification/SKILL.md:91-96",
+        "1_DDC_Toolkit/Procurement/subcontractor-prequalification/SKILL.md:98-111",
+        "1_DDC_Toolkit/Procurement/subcontractor-prequalification/SKILL.md:113-119"
+      ],
+      "remediation": "Hard-fail when emr_rate exceeds a configured max (e.g. 1.0), bonding_capacity is below package value, or required documents_received are missing. Derive Safety/Financial scores from attested fields; do not accept raw score dicts as authoritative. Require reviewer dual-control before QUALIFIED.",
+      "verified": true,
+      "poc": "emr=2.5 bonding=0 scores=all10 → status=qualified; get_qualified includes app"
+    }
+  ],
+  "near_misses_discarded": [
+    {
+      "item": "Field-Operations/punch-list-manager verify_item OPEN→ACCEPTED without mark_complete/photo_after",
+      "reason": "Same ungated close class as Project-Closeout punch VERIFIED (filed #2). Sibling API; not double-filed."
+    },
+    {
+      "item": "Document-Control/as-built-documentation verify_document→FINAL empty as_built_file → 100%",
+      "reason": "Sibling of already-reported Closeout/as-built-tracker.review_submission APPROVED empty. Not re-filed."
+    },
+    {
+      "item": "project-closeout-checklist update_status COMPLETE on Certificate of Occupancy / forge 100%",
+      "reason": "Prior soft near-miss: checklist tracking without can_occupy authorizing boolean. Not re-filed."
+    },
+    {
+      "item": "claims-documentation submit_claim / record_settlement amount forge",
+      "reason": "Already reported CRITICAL 2026-11-13. Not re-filed."
+    },
+    {
+      "item": "Field-Operations/safety-inspection inspections_completed / CRITICAL close without photos",
+      "reason": "Already reported HIGH 2026-11-21. No overall_rating Pass API to forge separately. Not re-filed."
+    },
+    {
+      "item": "warranty / change-order-manager / lien-waiver / material-delivery / material-procurement DELIVERED / material-tracker DELIVERED / payment-application",
+      "reason": "On this hunt's already-reported exclude list or sibling of those. Not re-filed."
+    },
+    {
+      "item": "contract-clause-analyzer / meeting-minutes / daily-report / progress-photo / cashflow / input-validation / schema-validation",
+      "reason": "No complete MEDIUM+ authorizing status forge (advisory NLP, action-status soft close, fixed weather URL, catalog-only photo, forecast-only cashflow, fail-closed validators)."
+    }
+  ],
+  "slack": "SendSlackMessage tool unavailable in this run",
+  "open_git_pr": "unavailable as callable tool; findings committed on main per cloud branch instructions"
+}
