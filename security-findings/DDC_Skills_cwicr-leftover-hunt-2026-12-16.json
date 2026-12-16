@@ -1,0 +1,231 @@
+{
+  "hunt": "cwicr-leftover-skills-exploitable-chains-2026-12-16",
+  "date": "2026-12-16",
+  "bcId": "bc-ab0fa7a1-f254-5286-8c80-4461273804a5",
+  "commit": "e8dd294",
+  "repo": "jaycarter-cell/DDC_Skills_for_AI_Agents_in_Construction",
+  "branch": "main",
+  "run": "https://cursor.com/agents/bc-ab0fa7a1-f254-5286-8c80-4461273804a5",
+  "scope": [
+    "1_DDC_Toolkit/CWICR-Database/cwicr-bid-analyzer",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-cost-calculator",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-escalation",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-overhead-markup",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-location-factor",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-subcontractor",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-takeoff-helper",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-waste-calculator",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-data-loader",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-data-validator",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-crew-optimizer",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-equipment-planner",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-labor-scheduler",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-material-procurement",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-quantity-matcher",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-risk-calculator",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-schedule-integrator",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-work-breakdown",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-productivity-tracker",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-unit-converter",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-report-generator",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-resource-analyzer",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-comparison-tool",
+    "1_DDC_Toolkit/CWICR-Database/cwicr-multilingual"
+  ],
+  "skipped_already_reported": [
+    "unknown codes pricing at $0 (change-order, assembly-builder, VE)",
+    "ungated APPROVED",
+    "rate-updater $0/negative",
+    "historical-cost poison",
+    "category[:4] VE swap",
+    "cwicr-bid-analyzer/subcontractor unknown codes (prior skip list)",
+    "bim-cost-estimation-cwicr _convert_units factor=1.0",
+    "quantity-matcher unit 1.0 / unit-converter normalize_units sibling (near-miss)",
+    "cwicr-waste custom_factors / overhead negative / risk min_factor (prior soft discard)",
+    "cwicr-labor-scheduler / crew-optimizer norms (already-reported class)",
+    "cwicr-data-validator missing-column fail-open (bonus MEDIUM prior)"
+  ],
+  "result": "1 CRITICAL + 4 HIGH",
+  "poc": "security-findings/poc_cwicr_leftover_hunt_2026-12-16.py",
+  "poc_result": "ALL_POCS_PASSED",
+  "findings": [
+    {
+      "rank": 1,
+      "severity": "critical",
+      "location": "1_DDC_Toolkit/CWICR-Database/cwicr-data-loader/SKILL.md",
+      "title": "_normalize_types coerces invalid/blank unit_price and cost columns to 0, then export overwrites the live CWICR rate store so STEEL prices as $0 CALCULATED",
+      "functions": [
+        "CWICRDataLoader._normalize_types",
+        "CWICRDataLoader.load",
+        "CWICRDataLoader.export",
+        "CWICRCostCalculator.calculate_item_cost (consumer)"
+      ],
+      "attacker": "Colluding estimator or poisoned CSV/Excel/JSON import into the shared CWICR loader",
+      "controls": "unit_price / labor_cost / material_cost / equipment_cost / labor_norm cell values (N/A, blank, non-numeric)",
+      "sink": "_normalize_types pd.to_numeric(..., errors='coerce').fillna(0); export writes the zeroed frame as the live database",
+      "impact": "Official STEEL-W12 rates become 0 across every numeric cost column. Local PoC: poisoned import → unit_price/labor/material/equipment/labor_norm all 0.0; CWICRCostCalculator prices 500 t STEEL-W12 at $0 with status calculated (not missing_data). Honest same line is $2,213,750. Project estimate understates by ~$2.21M. Distinct from rate-updater (different API); this is the foundation loader that silently zeros bad rates and re-exports them.",
+      "attack_path": [
+        "1. Operator deploys CWICRDataLoader as the shared CWICR ingest/export path for estimating.",
+        "2. Attacker supplies a CSV/Excel where STEEL-W12 unit_price='N/A', labor_cost='bad', material/equipment blank.",
+        "3. load() → _normalize_types coerces every bad numeric to 0; export writes the poisoned frame over the live parquet/csv.",
+        "4. Downstream cost calculators / schedules / reports price structural steel at $0 CALCULATED."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/CWICR-Database/cwicr-data-loader/SKILL.md:247-251",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-data-loader/SKILL.md:174-176",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-data-loader/SKILL.md:333-344"
+      ],
+      "remediation": "Fail closed on non-numeric or blank required cost fields. Never fillna(0) for unit_price/labor/material/equipment. Quarantine rows that fail band checks vs prior rates before export.",
+      "verified": true,
+      "poc": "STEEL rates→0; 500t total_cost 0 vs honest 2213750"
+    },
+    {
+      "rank": 2,
+      "severity": "critical",
+      "location": "1_DDC_Toolkit/CWICR-Database/cwicr-location-factor/SKILL.md",
+      "title": "add_location accepts labor/material/equipment/total_factor=0 with no floor, so adjust_cost / adjust_estimate publish a -100% location-adjusted GMP",
+      "functions": [
+        "CWICRLocationFactor.add_location",
+        "CWICRLocationFactor.adjust_cost",
+        "CWICRLocationFactor.adjust_estimate"
+      ],
+      "attacker": "Colluding estimator who can register a custom location factor used for regional pricing",
+      "controls": "LocationFactor.labor_factor / material_factor / equipment_factor / total_factor (set to 0.0)",
+      "sink": "adjust_cost multiplies cost_breakdown by target/base relative factors with no minimum; adjusted_cost becomes 0",
+      "impact": "Official location-adjusted estimate for a $1,000,000 package becomes $0 (−100%). Local PoC: honest US-NYC adjustment of $1M → $1,222,500; US-POISON with all factors 0 → adjusted_cost $0. STEEL-W12 500 t adjust_estimate to the poisoned location → total_adjusted $0 (honest NYC ~$2.09M). Distinct from prior soft triage of unknown-location fail-open (returns base unchanged): zero factors actively wipe cost.",
+      "attack_path": [
+        "1. Operator deploys CWICRLocationFactor as the live regional pricing engine.",
+        "2. Attacker add_location(US-POISON) with labor/material/equipment/total_factor=0.",
+        "3. adjust_cost / adjust_estimate target that code.",
+        "4. Excel/location-adjusted GMP and multi-site comparison publish $0 for the poisoned site."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/CWICR-Database/cwicr-location-factor/SKILL.md:153-155",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-location-factor/SKILL.md:187-210",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-location-factor/SKILL.md:213-261"
+      ],
+      "remediation": "Reject location factors <= 0 or outside a documented band (e.g. 0.5–2.0). Fail closed when adjusted_cost is 0 while base_cost > 0. Require dual-control review before a custom location enters adjust_estimate.",
+      "verified": true,
+      "poc": "$1M→$0 (-100%); STEEL 500t estimate→0"
+    },
+    {
+      "rank": 3,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/CWICR-Database/cwicr-cost-calculator/SKILL.md",
+      "title": "price_overrides accept material_factor/equipment_factor/labor_rate=0 on real CWICR codes and still stamp CALCULATED; calculate_estimate sums those zeros into the official total",
+      "functions": [
+        "CWICRCostCalculator.calculate_item_cost",
+        "CWICRCostCalculator.calculate_estimate",
+        "CostReportGenerator.generate_summary_report"
+      ],
+      "attacker": "Colluding estimator controlling per-line price_overrides in the estimate payload",
+      "controls": "item['price_overrides'] material_factor / equipment_factor / labor_rate",
+      "sink": "calculate_item_cost multiplies real CWICR unit costs by attacker factors then sets status=CALCULATED; calculate_estimate sums total_cost with no floor or override audit",
+      "impact": "A real STEEL-W12 line can be zeroed while looking fully priced. Local PoC: honest 500 t = $2,213,750; overrides material=0/equipment=0/labor_rate=0 → total_cost $0 status calculated. Materials-only override drops a mixed steel+concrete project to $670,450. Distinct from unknown-code MISSING_DATA $0 (already reported on CO/assembly/VE): this path zeroes known codes and keeps CALCULATED.",
+      "attack_path": [
+        "1. Operator deploys CWICRCostCalculator as the live estimate engine.",
+        "2. Attacker includes price_overrides with material_factor=0 (and/or equipment_factor/labor_rate=0) on STEEL-W12.",
+        "3. calculate_item_cost applies the wipe and stamps CALCULATED.",
+        "4. calculate_estimate / CostReportGenerator publish the understated total used for GMP and owner reports."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/CWICR-Database/cwicr-cost-calculator/SKILL.md:174-182",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-cost-calculator/SKILL.md:202-216",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-cost-calculator/SKILL.md:219-238"
+      ],
+      "remediation": "Reject override factors <= 0 and labor_rate <= 0. Cap overrides to a tight band vs CWICR baseline. Surface overrides as a blocking audit field; refuse CALCULATED when any component was attacker-zeroed.",
+      "verified": true,
+      "poc": "override→0 CALCULATED; mats0 project 670450 vs honest steel 2213750"
+    },
+    {
+      "rank": 4,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/CWICR-Database/cwicr-schedule-integrator/SKILL.md",
+      "title": "get_work_item_cost returns 0 for unknown codes, so create_schedule_activity / generate_cash_flow publish BAC and funding curves that omit most of the steel package",
+      "functions": [
+        "CWICRScheduleIntegrator.get_work_item_cost",
+        "CWICRScheduleIntegrator.create_schedule_activity",
+        "CWICRScheduleIntegrator.generate_cash_flow",
+        "CWICRScheduleIntegrator.calculate_earned_value"
+      ],
+      "attacker": "Colluding scheduler or poisoned activity→work-item import",
+      "controls": "work_item_code on activity work_items (ghost codes)",
+      "sink": "get_work_item_cost returns 0 on miss; budgeted_cost / cash-flow totals / EVM BAC use that zero",
+      "impact": "Official cost-loaded schedule and cash-flow export understate structural steel funding. Local PoC: honest STEEL-W12 500 t BAC = $1,750,000; FAKE-STEEL-GHOST 500 t BAC = $0 and cash-flow total_cost = $0; mixed 50 real + 450 ghost BAC = $175,000 (90% understated). Distinct from schedule-cost-link percent_complete BCWP forge (different skill).",
+      "attack_path": [
+        "1. Operator deploys CWICRScheduleIntegrator as the live cost-loaded schedule / cash-flow engine.",
+        "2. Attacker links steel erect activities to ghost work_item_codes (or mostly ghosts).",
+        "3. get_work_item_cost miss-prices at 0; create_schedule_activity stores budgeted_cost from those zeros.",
+        "4. generate_cash_flow / export_cash_flow / EVM BAC publish the understated funding curve."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/CWICR-Database/cwicr-schedule-integrator/SKILL.md:110-120",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-schedule-integrator/SKILL.md:131-150",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-schedule-integrator/SKILL.md:208-255",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-schedule-integrator/SKILL.md:291"
+      ],
+      "remediation": "Fail closed when any activity work_item_code is missing from CWICR. Do not create or export a cost-loaded schedule with budgeted_cost==0 while quantities > 0. Refuse cash-flow export until every linked code has a positive unit cost.",
+      "verified": true,
+      "poc": "honest BAC 1750000; ghost 0; mixed 175000; ghost CF 0"
+    },
+    {
+      "rank": 5,
+      "severity": "high",
+      "location": "1_DDC_Toolkit/CWICR-Database/cwicr-quantity-matcher/SKILL.md",
+      "title": "apply_custom_mapping remaps Structural Framing to any cheap CWICR code and stamps MatchConfidence.HIGH / score=1.0 with no review; incompatible units still convert at 1.0",
+      "functions": [
+        "CWICRQuantityMatcher.apply_custom_mapping",
+        "CWICRQuantityMatcher._get_unit_conversion",
+        "CWICRQuantityMatcher.match_quantities / export_matches"
+      ],
+      "attacker": "Colluding BIM/QTO operator controlling custom category→code mapping used before estimate",
+      "controls": "mapping dict values (target work_item_code); BIM Unit strings for conversion",
+      "sink": "apply_custom_mapping overwrites matched_work_item and forces confidence HIGH / score 1.0; _get_unit_conversion returns 1.0 for unknown pairs",
+      "impact": "Official BIM→CWICR match export treats a steel framing takeoff as interior paint at HIGH confidence. Local PoC: apply_custom_mapping({'Structural Framing':'PAINT-INT'}) → matched_work_item=PAINT-INT, confidence=high, confidence_score=1.0. Incompatible sf→m3 conversion factor remains 1.0 so quantities are not scaled. Downstream estimating prices steel tonnage at paint m² rates. Distinct from already-filed bim-cost _convert_units and from the unit-converter normalize_units sibling near-miss: this is an authorizing remap that forges HIGH confidence.",
+      "attack_path": [
+        "1. Operator deploys CWICRQuantityMatcher as the live BIM QTO→CWICR bridge (match_quantities / export_matches).",
+        "2. Attacker apply_custom_mapping remaps Structural Framing (or similar) to PAINT-INT or another cheap code.",
+        "3. Confidence is forced to HIGH / 1.0; unit conversion stays 1.0 across incompatible units.",
+        "4. Excel match export feeds the underpriced mapping into cost estimates and buyout."
+      ],
+      "evidence": [
+        "1_DDC_Toolkit/CWICR-Database/cwicr-quantity-matcher/SKILL.md:201-209",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-quantity-matcher/SKILL.md:319-342",
+        "1_DDC_Toolkit/CWICR-Database/cwicr-quantity-matcher/SKILL.md:344-360"
+      ],
+      "remediation": "Require dual-control review before custom mappings enter export. Do not auto-stamp HIGH/1.0; keep MANUAL until reviewed. Fail closed on unknown unit pairs (never default 1.0). Reject mappings that change unit category without a validated conversion.",
+      "verified": true,
+      "poc": "Structural Framing→PAINT-INT HIGH/1.0; sf→m3 factor=1.0"
+    }
+  ],
+  "near_misses_discarded": [
+    {
+      "item": "cwicr-waste custom_factors all-zero / overhead negative rates / escalation custom_rates=0",
+      "reason": "Prior payment-cwicr hunt discarded as soft pricing quality; no stronger authorizing gate than top 5."
+    },
+    {
+      "item": "cwicr-bid-analyzer benchmark_rate=bid_rate / subcontractor ghost benchmark=$0",
+      "reason": "Listed in prior skipped_already_reported; not re-filed."
+    },
+    {
+      "item": "cwicr-unit-converter normalize_units / takeoff convert_unit unknown keep-raw",
+      "reason": "Sibling of already-filed bim-cost unit convert fail-open / quantity-matcher 1.0 near-miss."
+    },
+    {
+      "item": "cwicr-cost-calculator unknown→MISSING_DATA $0 summed into estimate",
+      "reason": "Same unknown-code $0 class as CO/assembly/VE already reported; filed price_overrides CALCULATED wipe instead."
+    },
+    {
+      "item": "cwicr-location-factor unknown location returns base unchanged; adjust_estimate ghost codes $0",
+      "reason": "Unknown-location soft fail-open previously triaged below bar; ghost-code $0 is already-reported class. Filed zero-factor wipe instead."
+    },
+    {
+      "item": "cwicr-data-validator unknown code WARNING-only passed=True",
+      "reason": "Enabler for other chains; prior bonus MEDIUM on missing columns. Not a standalone money sink stronger than top 5."
+    },
+    {
+      "item": "cwicr-crew-optimizer/labor-scheduler/resource-analyzer/productivity unknown norms",
+      "reason": "Already-reported soft fail-open class per schedule-resource hunt skip list."
+    }
+  ]
+}
