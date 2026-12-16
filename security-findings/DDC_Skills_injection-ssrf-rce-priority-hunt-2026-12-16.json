@@ -1,0 +1,125 @@
+{
+  "hunt": "injection-ssrf-rce-auth-crypto priority-target NEW chains",
+  "date": "2026-12-16",
+  "bcId": "bc-19e751ca-cc44-5393-b819-2ad8b31466b2",
+  "run": "https://cursor.com/agents/bc-19e751ca-cc44-5393-b819-2ad8b31466b2",
+  "commit": "3e27858495d4c5cee91f07d686cb85a1dc0d5b1e",
+  "branch": "main",
+  "repo": "jaycarter-cell/DDC_Skills_for_AI_Agents_in_Construction",
+  "detected_at_pst": "2026-12-16T01:48:57-08:00",
+  "scope": [
+    "2_DDC_Book/** especially sql-query-builder, erp-data-extractor, price-api, weather-api, etl-pipeline, airflow-dag, historical-data-manager, ml-model-retrainer, estimate-builder, historical-cost-analyzer, labor-rate, unit-price-database-manager, auto-estimate-generator, workflow-automation, pdf-report-generator",
+    "3_DDC_Insights/Automation-Workflows/{n8n-cost-estimation,n8n-pto-pipeline,n8n-project-management}",
+    "3_DDC_Insights/Field-Automation/{telegram-field-bot,voice-to-report}",
+    "3_DDC_Insights/AI-Agents/*",
+    "4_DDC_Curated/Document-Generation/email-construction"
+  ],
+  "result": "2 HIGH + 1 MEDIUM",
+  "findings": [
+    {
+      "severity": "high",
+      "location": "2_DDC_Book/4.2-ETL-Automation/workflow-automation/SKILL.md",
+      "title": "generate_airflow_dag unsafely interpolates description/workflow_id/task_id into generated Python → Airflow import RCE",
+      "description": "WorkflowAutomation.generate_airflow_dag builds Airflow DAG source with f-strings: description='{workflow.description}', dag id '{workflow.workflow_id}', and def {task.task_id}_func / dependency lines. No repr()/ast escaping. A description of the form pwn')\\nimport os; os.system(...)\\n_dummy = DAG('x', default_args=default_args, description='x closes the DAG() call and runs attacker Python at import time. Distinct from already-reported airflow-dag bash_command codegen (different skill and sink field). Local PoC exec of generated source wrote CODEGEN_RCE under /tmp.",
+      "attacker": "User/agent who can set workflow description, workflow_id, task_id, or dependencies (skill tool args or poisoned workflow JSON)",
+      "input_controlled": "workflow.description, workflow.workflow_id, task.task_id, task.dependencies",
+      "sink": "f-string into generated Airflow DAG Python; Airflow scheduler import",
+      "impact": "Remote code execution as the Airflow worker when the generated DAG is placed in dags/",
+      "executable": "Template Python — live when generate_airflow_dag output is written to Airflow dags/ (documented Quick Start)",
+      "evidence": [
+        "2_DDC_Book/4.2-ETL-Automation/workflow-automation/SKILL.md:409-460",
+        "2_DDC_Book/4.2-ETL-Automation/workflow-automation/SKILL.md:535-539"
+      ],
+      "attack_path": "1. Operator uses WorkflowAutomation as a live DAG generator (generate_airflow_dag → open(...).write).\n2. Attacker supplies a malicious description (or workflow_id/task_id/dep) via tool args or poisoned export.\n3. Generated .py contains import-time os.system payload.\n4. Airflow imports the DAG → RCE.",
+      "remediation": "Emit identifiers with repr()/ast.literal-safe helpers only. Never embed raw strings into generated source. Prefer writing JSON workflow defs consumed by a fixed operator, not string-built Python.",
+      "verified": true,
+      "status": "active",
+      "poc": "description breakout → echo CODEGEN_RCE > /tmp/ddc_wf_dag_codegen_pwn on exec(compile(dag_code))"
+    },
+    {
+      "severity": "high",
+      "location": "2_DDC_Book/4.2-ETL-Automation/workflow-automation/SKILL.md",
+      "title": "_extract_csv / _load_csv honor attacker config path with no root allowlist → arbitrary file read/write",
+      "description": "Default handlers _extract_csv and _load_csv take path = config.get('path') and call pd.read_csv(path) / df.to_csv(path) with no resolve+is_relative_to check against a project root. WorkflowTask.config is attacker-influenced when an agent builds tasks or a poisoned workflow.json is imported. execute_workflow then reads secrets (CSV/credentials files) or overwrites arbitrary paths the process can write. Distinct from the codegen RCE finding (runtime filesystem sink vs Airflow import) and from already-reported etl extract_from_api SSRF.",
+      "attacker": "User/agent controlling WorkflowTask.config.path (or a shared poisoned workflow definition)",
+      "input_controlled": "task.config['path'] for extract_csv / load_csv",
+      "sink": "pd.read_csv / DataFrame.to_csv on unsandboxed path",
+      "impact": "Arbitrary file read of CSV-shaped secrets; arbitrary file overwrite (configs, drop-ins) as the automation process user",
+      "executable": "Template Python — live when execute_workflow runs extract_csv/load_csv handlers",
+      "evidence": [
+        "2_DDC_Book/4.2-ETL-Automation/workflow-automation/SKILL.md:275-279",
+        "2_DDC_Book/4.2-ETL-Automation/workflow-automation/SKILL.md:342-352",
+        "2_DDC_Book/4.2-ETL-Automation/workflow-automation/SKILL.md:256-262",
+        "2_DDC_Book/4.2-ETL-Automation/workflow-automation/SKILL.md:492-520"
+      ],
+      "attack_path": "1. Operator deploys WorkflowAutomation.execute_workflow for ETL.\n2. Attacker sets extract path to a secrets CSV (or load path to an absolute overwrite target) via add_task config / poisoned definition.\n3. execute_workflow runs the handler.\n4. Secrets enter task_outputs or attacker-chosen files are overwritten.",
+      "remediation": "Resolve paths and require is_relative_to(project_root). Reject absolute paths and .. segments. Prefer fixed output directories per workflow_id.",
+      "verified": true,
+      "status": "active",
+      "poc": "read_csv(/tmp/...secret.csv) returns SUPERSECRET; to_csv writes attacker-chosen /tmp path"
+    },
+    {
+      "severity": "medium",
+      "location": "2_DDC_Book/4.2-ETL-Automation/pdf-report-generator/SKILL.md",
+      "title": "to_html interpolates project_name and section text/table cells without escaping → stored XSS",
+      "description": "PDFReportGenerator.to_html embeds self.project_name, section.title, section.content, KPI fields, and table cell values into HTML with f-strings and no html.escape. Poisoned progress/cost/safety report inputs (or a malicious project_name) yield script execution when the HTML report is opened or served. Distinct from already-noted gantt-chart generate_html_gantt XSS (different skill and report pipeline).",
+      "attacker": "PM/agent supplying project_name, summary, issues, or table cell strings into generate_*_report",
+      "input_controlled": "project_name; section title/content; KPI name/value; table row values",
+      "sink": "HTML string concatenation in to_html",
+      "impact": "Stored XSS in construction progress/cost/safety HTML reports",
+      "executable": "Template — live when to_html output is written/served (documented Quick Start)",
+      "evidence": [
+        "2_DDC_Book/4.2-ETL-Automation/pdf-report-generator/SKILL.md:260-345",
+        "2_DDC_Book/4.2-ETL-Automation/pdf-report-generator/SKILL.md:417-420"
+      ],
+      "attack_path": "1. Operator generates HTML via to_html and hosts or emails it.\n2. Attacker plants <script> / onerror payload in project_name or summary/issues.\n3. Victim opens the report → XSS.",
+      "remediation": "html.escape all dynamic values. Prefer a templating engine with autoescape. Sanitize before export.",
+      "verified": true,
+      "status": "active",
+      "poc": "project_name/summary with script/onerror appear raw in generated HTML"
+    }
+  ],
+  "skipped_already_reported": [
+    "n8n-cost-estimation file_path shell RCE",
+    "n8n-workflow-automation executeCommand / Postgres SQLi",
+    "n8n-pto-pipeline / voice-to-report Telegram no allowlist",
+    "ml-model-retrainer pickle.load",
+    "etl-pipeline extract_from_api SSRF",
+    "oce-mcp path injection",
+    "ifc-qto-extraction unauth webhook RCE",
+    "airflow-dag generate_dag_code bash_command RCE",
+    "n8n-daily-report / n8n-photo-report unauth webhooks",
+    "email-construction header/path",
+    "sql-query-builder / erp-data-extractor SQLi string build",
+    "joblib.load RCE variants (risk-assessment-ml / change-order-analysis / cost-prediction)"
+  ],
+  "near_misses_discarded": [
+    {
+      "item": "telegram-field-bot no chat allowlist → Vision/Postgres",
+      "reason": "Same Telegram allowlist class as already-reported voice-to-report / n8n-pto; prior authz hunt explicitly discarded re-file."
+    },
+    {
+      "item": "n8n-project-management open /start registration → Sheets",
+      "reason": "Same Telegram allowlist / open-bot class; prior payment hunt discarded as sibling of reported n8n/telegram gaps."
+    },
+    {
+      "item": "multi-agent-estimation schematic unauth Webhook",
+      "reason": "JSON is a note-only sketch (no path/params/auth fields); too thin for a complete MEDIUM+ chain versus concrete n8n node configs elsewhere."
+    },
+    {
+      "item": "price-api / weather-api requests.get",
+      "reason": "Fixed public base URLs + allowlisted series/params; no user-controlled URL SSRF."
+    },
+    {
+      "item": "estimate-builder / historical-cost-analyzer / labor-rate / unit-price / auto-estimate",
+      "reason": "No injection/SSRF/RCE/auth/crypto sinks beyond normal numeric/CSV business logic (out of this hunt's class)."
+    }
+  ],
+  "negative_results": [
+    "No real hardcoded API keys/tokens (placeholders only)",
+    "No verify=False / PROTOCOL_TLSv1 / TLS 1.0/1.1 forced",
+    "No yaml.load / marshal.loads in focus skills",
+    "CAD/BIM subprocess.run uses argv lists (not shell=True) in sampled converters"
+  ],
+  "poc": "security-findings/poc_injection_ssrf_rce_priority_hunt_2026-12-16.py"
+}
